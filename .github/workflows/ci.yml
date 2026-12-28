@@ -22,8 +22,10 @@ jobs:
     name: validate-foundation
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repository
+      - name: Check out repository history
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Validate required project files
         shell: bash
@@ -45,9 +47,9 @@ jobs:
           done
           echo "Repository foundation files are present."
 
-      - name: Check whitespace errors
+      - name: Check whitespace errors against main
         shell: bash
         run: |
           set -euo pipefail
-          git diff --check
-          echo "No whitespace errors found in the checked-out diff."
+          git diff --check origin/main...HEAD
+          echo "No whitespace errors found between main and this branch."
