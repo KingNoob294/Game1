@@ -1,0 +1,82 @@
+name: NICK TEAM — Quality Gates
+
+on:
+  push:
+    branches: ["project/**"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nick-team-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  policy-audit:
+    name: NICK RESEARCH — Policy audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate approved project rules
+        run: python scripts/ci/policy_audit.py
+
+  repository-hygiene:
+    name: NICK SECURITY — Repository hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check whitespace and conflict markers
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --check
+          if grep -RInE '^(<<<<<<< |=======|>>>>>>> )' --exclude-dir=.git .; then
+            echo "Conflict markers found"
+            exit 1
+          fi
+      - name: Ensure no accidental local state files
+        shell: bash
+        run: |
+          set -euo pipefail
+          if find . -type f \( -name '*.tmp' -o -name '*.log' -o -name '.env' \) -not -path './.git/*' | grep .; then
+            echo "Unexpected local-state file found"
+            exit 1
+          fi
+
+  godot-validation:
+    name: NICK QA — Godot validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate project bootstrap state
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f project.godot ]; then
+            echo "Godot project detected; engine validation will run in the next implementation milestone."
+            test -d scripts
+          else
+            echo "BOOTSTRAP: project.godot not present yet; no Godot runtime tests are claimed."
+          fi
+
+  consolidated:
+    name: NICK CORE — Consolidated gate
+    if: always()
+    needs: [policy-audit, repository-hygiene, godot-validation]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all gates to pass
+        env:
+          POLICY: ${{ needs.policy-audit.result }}
+          HYGIENE: ${{ needs.repository-hygiene.result }}
+          GODOT: ${{ needs.godot-validation.result }}
+        run: |
+          test "$POLICY" = success
+          test "$HYGIENE" = success
+          test "$GODOT" = success
