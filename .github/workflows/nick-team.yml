@@ -19,8 +19,8 @@ jobs:
     name: NICK RESEARCH — Policy and agent registry
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Validate approved project rules
@@ -34,7 +34,7 @@ jobs:
     name: NICK SECURITY — Repository hygiene
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Check whitespace and conflict markers
         shell: bash
         run: |
@@ -57,7 +57,7 @@ jobs:
     name: NICK QA — Godot validation
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Validate project bootstrap state
         shell: bash
         run: |
