@@ -3,6 +3,7 @@ name: NICK Runtime CI
 on:
   push:
     branches:
+      - main
       - "infra/**"
   pull_request:
     branches:

@@ -68,10 +68,14 @@ class GitHubReader:
         )
 
     def read_allowlisted_documents(
-        self, repositories: tuple[str, ...], max_files: int = 12, max_chars: int = 12000
+        self, repositories: tuple[str, ...], max_files: int = 12,
+        max_chars: int = 12000, max_total_chars: int = 120000
     ) -> list[SourceDocument]:
         documents: list[SourceDocument] = []
+        remaining = max_total_chars
         for full_name in repositories:
+            if remaining <= 0:
+                break
             parts = full_name.split("/", 1)
             if len(parts) != 2 or not all(parts):
                 continue
@@ -87,6 +91,8 @@ class GitHubReader:
                 if item.get("type") == "blob" and self._documentation_candidate(item.get("path", ""))
             ][:max_files]
             for item in candidates:
+                if remaining <= 0:
+                    break
                 file_meta = self._get(
                     f"{self.API}/repos/{owner}/{repo}/contents/"
                     + urllib.parse.quote(item["path"], safe="/")
@@ -98,8 +104,10 @@ class GitHubReader:
                     raw = base64.b64decode(file_meta["content"]).decode("utf-8", errors="replace")
                 except (ValueError, TypeError):
                     continue
+                text = raw[:min(max_chars, remaining)]
+                remaining -= len(text)
                 documents.append(SourceDocument(
                     repository=full_name, path=item["path"],
-                    url=file_meta.get("html_url", ""), text=raw[:max_chars],
+                    url=file_meta.get("html_url", ""), text=text,
                 ))
         return documents

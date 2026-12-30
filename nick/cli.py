@@ -25,6 +25,7 @@ def main() -> None:
         print("GitHub token:", "configured" if cfg.github_token else "missing (public sources only)")
         print("Allowlisted repositories:", len(cfg.repositories))
         print("Model:", cfg.gemini_model)
+        print("Source character budget:", cfg.max_total_chars)
         print("Secrets are never printed.")
         if not cfg.gemini_api_key:
             sys.exit(2)
@@ -47,7 +48,7 @@ def main() -> None:
             provider = GeminiProvider(cfg.gemini_api_key, cfg.gemini_model)
             engine = Orchestrator(
                 provider, GitHubReader(cfg.github_token), cfg.repositories,
-                cfg.max_files_per_repository, cfg.max_file_chars
+                cfg.max_files_per_repository, cfg.max_file_chars, cfg.max_total_chars
             )
             results = engine.run(" ".join(args.task))
         except (ProviderError, GitHubError) as exc:

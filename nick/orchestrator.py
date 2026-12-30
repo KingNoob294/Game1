@@ -36,16 +36,18 @@ def _source_context(documents: list[SourceDocument]) -> str:
 
 class Orchestrator:
     def __init__(self, provider: GeminiProvider, github: GitHubReader,
-                 repositories: tuple[str, ...], max_files: int, max_chars: int):
+                 repositories: tuple[str, ...], max_files: int, max_chars: int,
+                 max_total_chars: int):
         self.provider = provider
         self.github = github
         self.repositories = repositories
         self.max_files = max_files
         self.max_chars = max_chars
+        self.max_total_chars = max_total_chars
 
     def run(self, task: str) -> list[tuple[str, str]]:
         documents = self.github.read_allowlisted_documents(
-            self.repositories, self.max_files, self.max_chars
+            self.repositories, self.max_files, self.max_chars, self.max_total_chars
         ) if self.repositories else []
         evidence = _source_context(documents)
         prior = ""
