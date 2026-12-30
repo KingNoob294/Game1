@@ -1,9 +1,0 @@
-{
-  "requirement_id": "REQ-0001",
-  "statement": "شرح نیازمندی",
-  "status": "OBSERVATION",
-  "source_ids": ["SRC-0001"],
-  "observation_ids": ["OBS-0001"],
-  "acceptance_criteria": [],
-  "implementation_notes": "تا تأیید کاربر پیاده‌سازی نشود."
-}

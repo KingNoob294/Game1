@@ -1,9 +1,0 @@
-{
-  "observation_id": "OBS-0001",
-  "source_id": "SRC-0001",
-  "locator": {"start_seconds": 0, "end_seconds": 5},
-  "raw_observation": "شرح صرفاً آنچه مستقیماً دیده می‌شود.",
-  "interpretation": "برداشت جداگانه و قابل بازبینی.",
-  "confidence": "unknown",
-  "extractor": "NICK RESEARCH"
-}
