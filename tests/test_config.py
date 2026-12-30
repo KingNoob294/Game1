@@ -1,0 +1,32 @@
+import os
+import unittest
+from unittest.mock import patch
+from nick.config import Config
+
+
+class ConfigTests(unittest.TestCase):
+    def test_defaults_are_bounded(self):
+        with patch.dict(os.environ, {}, clear=True):
+            cfg = Config.from_env()
+        self.assertEqual(cfg.repositories, ())
+        self.assertEqual(cfg.max_repositories, 20)
+        self.assertLessEqual(cfg.max_file_chars, 30000)
+
+    def test_repository_allowlist_parses(self):
+        with patch.dict(os.environ, {"NICK_REPOSITORIES": "a/b, c/d,invalid"}, clear=True):
+            self.assertEqual(Config.from_env().repositories, ("a/b", "c/d"))
+
+    def test_limits_cannot_exceed_hard_caps(self):
+        with patch.dict(os.environ, {
+            "NICK_MAX_REPOSITORIES": "999",
+            "NICK_MAX_FILES_PER_REPOSITORY": "999",
+            "NICK_MAX_FILE_CHARS": "999999",
+        }, clear=True):
+            cfg = Config.from_env()
+        self.assertEqual(cfg.max_repositories, 50)
+        self.assertEqual(cfg.max_files_per_repository, 30)
+        self.assertEqual(cfg.max_file_chars, 30000)
+
+
+if __name__ == "__main__":
+    unittest.main()
