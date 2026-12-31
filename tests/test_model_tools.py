@@ -72,6 +72,20 @@ class GeminiToolCallingTests(unittest.TestCase):
             )
         self.assertEqual(executed, [])
 
+    def test_malformed_tool_batch_is_rejected_before_dispatch(self):
+        provider = GeminiProvider("test-key", "gemini-test")
+        provider._request = lambda payload: {"candidates": [{"content": {"role": "model", "parts": [
+            {"functionCall": {"name": "workspace_list", "args": {}}},
+            {"functionCall": {"name": "unregistered", "args": {}}},
+        ]}}]}
+        executed = []
+        with self.assertRaises(ProviderError):
+            provider.generate_with_tools(
+                "task", [{"name": "workspace_list"}],
+                lambda *_: executed.append(True),
+            )
+        self.assertEqual(executed, [])
+
     def test_round_limit_is_enforced(self):
         provider = GeminiProvider("test-key", "gemini-test")
         provider._request = lambda payload: {"candidates": [{"content": {"role": "model", "parts": [
