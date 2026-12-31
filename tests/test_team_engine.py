@@ -34,6 +34,32 @@ class TeamEngineTests(unittest.TestCase):
     def test_all_profiles_allow_model_generation(self):
         for role in AGENT_ORDER:
             self.assertIn("model.generate", get_agent_profile(role).capabilities)
+    def test_model_tool_calls_are_routed_through_role_scoped_broker(self):
+        from nick.tool_broker import ToolBroker
+
+        invoked = []
+        broker = ToolBroker({
+            "workspace.list": lambda path=".": invoked.append(path) or [{"name": "README.md"}]
+        })
+        observed = []
+        class ToolProvider:
+            def generate(self, prompt):
+                return "report"
+            def generate_with_tools(self, prompt, declarations, execute_tool,
+                                    *, max_rounds, max_tool_calls):
+                names = {item["name"] for item in declarations}
+                observed.append(names)
+                execute_tool("workspace_list", {"path": "."})
+                return "tool-report"
+
+        engine = TeamEngine(self.store, lambda role: ToolProvider(), tool_broker=broker)
+        result = engine.run("inspect local workspace")
+        self.assertEqual(len(result.results), len(AGENT_ORDER))
+        self.assertEqual(invoked, ["."] * len(AGENT_ORDER))
+        self.assertIn("run_python_tests", observed[AGENT_ORDER.index("QA")])
+        self.assertNotIn("run_python_tests", observed[AGENT_ORDER.index("RESEARCH")])
+        self.assertTrue(all(item.output == "tool-report" for item in result.results))
+
     def test_empty_task_rejected(self):
         with self.assertRaises(ValueError):
             self.engine.run(" ")
