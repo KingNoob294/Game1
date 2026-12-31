@@ -1,0 +1,66 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from nick.agents import get_agent_profile
+from nick.agent_runtime import CapabilityDenied
+from nick.local_tools import (
+    FixedPythonTestRunner, LocalToolError, WorkspaceReader,
+    create_local_tool_broker,
+)
+
+
+class LocalToolTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        (self.root / "tests").mkdir()
+        (self.root / "tests" / "test_sample.py").write_text(
+            "import unittest\nclass Sample(unittest.TestCase):\n"
+            " def test_ok(self): self.assertEqual(2 + 2, 4)\n", encoding="utf-8"
+        )
+        (self.root / "notes.txt").write_text("abcdef", encoding="utf-8")
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_workspace_read_is_bounded(self):
+        result = WorkspaceReader(self.root, max_read_bytes=3).read("notes.txt")
+        self.assertEqual(result["content"], "abc")
+        self.assertTrue(result["truncated"])
+        self.assertEqual(result["bytes_read"], 3)
+
+    def test_workspace_list_returns_sorted_metadata(self):
+        result = WorkspaceReader(self.root).list(".")
+        self.assertEqual([item["name"] for item in result], ["notes.txt", "tests"])
+
+    def test_absolute_and_escape_paths_are_rejected(self):
+        reader = WorkspaceReader(self.root)
+        with self.assertRaises(LocalToolError):
+            reader.read(str(self.root / "notes.txt"))
+        outside = self.root.parent / (self.root.name + "-outside.txt")
+        outside.write_text("outside", encoding="utf-8")
+        try:
+            (self.root / "escape.txt").symlink_to(outside)
+            with self.assertRaises(LocalToolError):
+                reader.read("escape.txt")
+        finally:
+            outside.unlink(missing_ok=True)
+
+    def test_fixed_test_runner_runs_only_unittest_discovery(self):
+        result = FixedPythonTestRunner(self.root).run(timeout_seconds=10)
+        self.assertTrue(result["passed"], result["output"])
+        self.assertFalse(result["timed_out"])
+        self.assertEqual(result["returncode"], 0)
+
+    def test_broker_checks_profile_capabilities(self):
+        broker = create_local_tool_broker(self.root)
+        result = broker.invoke(get_agent_profile("QA"), "workspace.read", path="notes.txt")
+        self.assertEqual(result["content"], "abcdef")
+        with self.assertRaises(CapabilityDenied):
+            broker.invoke(get_agent_profile("RESEARCH"), "tests.run")
+        self.assertEqual(broker.audit_events[-1].status, "denied")
+
+
+if __name__ == "__main__":
+    unittest.main()
