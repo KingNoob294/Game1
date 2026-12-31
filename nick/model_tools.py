@@ -10,6 +10,7 @@ _TOOL_CAPABILITIES = {
     "workspace_list": "workspace.list",
     "run_python_tests": "tests.run",
     "workspace_write": "workspace.write",
+    "workspace_diff": "workspace.diff",
 }
 
 _DECLARATIONS = {
@@ -49,6 +50,17 @@ _DECLARATIONS = {
                 "create": {"type": "BOOLEAN", "description": "Set true only to create a new file."},
             },
             "required": ["path", "content", "create"],
+        },
+    },
+    "workspace_diff": {
+        "name": "workspace_diff",
+        "description": "Read-only bounded Git status and tracked changes against HEAD. Untracked files are listed but their contents are not included.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "timeout_seconds": {"type": "INTEGER", "description": "Requested timeout, capped by the host."},
+            },
+            "required": [],
         },
     },
     "run_python_tests": {
@@ -113,6 +125,13 @@ def execute_model_tool(
             raise ValueError("create must not include expected_sha256")
         if not arguments["create"] and "expected_sha256" not in arguments:
             raise ValueError("updates require expected_sha256")
+    elif name == "workspace_diff":
+        allowed = {"timeout_seconds"}
+        if set(arguments) - allowed:
+            raise ValueError("invalid workspace_diff arguments")
+        if ("timeout_seconds" in arguments
+                and type(arguments["timeout_seconds"]) is not int):
+            raise ValueError("timeout_seconds must be an integer")
     else:
         allowed = {"timeout_seconds"}
         if set(arguments) - allowed:
