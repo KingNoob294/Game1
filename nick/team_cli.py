@@ -6,6 +6,7 @@ from pathlib import Path
 from .agent_runtime import AgentRuntimeStore
 from .config import Config
 from .connectors.github import GitHubError, GitHubReader
+from .local_tools import create_local_tool_broker
 from .orchestrator import _source_context
 from .providers.gemini import GeminiProvider, ProviderError
 from .research import (
@@ -48,6 +49,7 @@ def main():
         raise SystemExit(2)
     try:
         task = " ".join(args.task)
+        root = Path.cwd().resolve()
         reader = GitHubReader(cfg.github_token)
         documents = reader.read_allowlisted_documents(
             cfg.repositories, cfg.max_files_per_repository,
@@ -69,9 +71,11 @@ def main():
         evidence = "\n\n".join(
             part for part in (research_evidence, repository_evidence) if part
         )
+        broker = create_local_tool_broker(root)
         engine = TeamEngine(
-            AgentRuntimeStore(".nick/agents.sqlite3"),
+            AgentRuntimeStore(root / ".nick/agents.sqlite3"),
             lambda agent_id: GeminiProvider(cfg.gemini_api_key, cfg.gemini_model),
+            tool_broker=broker,
         )
         result = engine.run(task, evidence=evidence)
     except (ProviderError, GitHubError, ResearchError, OSError, ValueError) as exc:
