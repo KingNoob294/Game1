@@ -37,11 +37,13 @@ class WorkspaceReader:
         if not target.is_file():
             raise LocalToolError("workspace.read accepts files only")
         limit = self.max_read_bytes if max_bytes is None else max(1, min(int(max_bytes), self.max_read_bytes))
-        data = target.read_bytes()
+        with target.open("rb") as stream:
+            data = stream.read(limit + 1)
         clipped = len(data) > limit
+        data = data[:limit]
         return {"path": target.relative_to(self.root).as_posix(),
-                "content": data[:limit].decode("utf-8", errors="replace"),
-                "truncated": clipped, "bytes_read": min(len(data), limit)}
+                "content": data.decode("utf-8", errors="replace"),
+                "truncated": clipped, "bytes_read": len(data)}
 
     def list(self, path: str = ".", max_entries: int = 200) -> list[dict]:
         target = self.root if path == "." else self._resolve(path)
