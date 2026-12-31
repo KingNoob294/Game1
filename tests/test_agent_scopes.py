@@ -81,7 +81,7 @@ class AgentScopeTests(unittest.TestCase):
     def test_model_cannot_escape_scope_with_absolute_or_parent_path(self):
         broker = AgentScopedToolBroker(FakeBroker())
         profile = get_agent_profile("ARCHITECT")
-        for path in ("/tmp/escape.py", "../outside.py", "docs/../../outside.py"):
+        for path in ("/tmp/escape.py", "../outside.py", "docs/../../outside.py", "docs\\..\\outside.py"):
             with self.subTest(path=path):
                 with self.assertRaises(CapabilityDenied):
                     broker.invoke(profile, "workspace.write", path=path,
