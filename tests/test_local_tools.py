@@ -1,4 +1,5 @@
 import hashlib
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -6,7 +7,8 @@ from pathlib import Path
 from nick.agents import get_agent_profile
 from nick.agent_runtime import CapabilityDenied
 from nick.local_tools import (
-    FixedPythonTestRunner, LocalToolError, WorkspaceReader, WorkspaceWriter,
+    FixedPythonTestRunner, LocalToolError, WorkspaceDiffInspector,
+    WorkspaceReader, WorkspaceWriter,
     create_local_tool_broker,
 )
 
@@ -120,6 +122,41 @@ class LocalToolTests(unittest.TestCase):
             broker.invoke(get_agent_profile("QA"), "workspace.write",
                           path="src/blocked.py", content="x", create=True)
         self.assertEqual(broker.audit_events[-1].status, "denied")
+
+    def test_workspace_diff_is_bounded_read_only_and_reports_untracked(self):
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        subprocess.run(["git", "add", "notes.txt"], cwd=self.root, check=True)
+        subprocess.run([
+            "git", "-c", "user.name=NICK Test", "-c",
+            "user.email=nick-test@example.invalid", "commit", "-qm", "baseline",
+        ], cwd=self.root, check=True)
+        (self.root / "notes.txt").write_text("changed content", encoding="utf-8")
+        untracked = self.root / "src" / "new_module.py"
+        untracked.write_text("UNTRACKED_SECRET_MARKER = True", encoding="utf-8")
+
+        result = WorkspaceDiffInspector(self.root).inspect()
+        self.assertTrue(result["available"], result)
+        self.assertTrue(result["tracked_diff_included"])
+        self.assertTrue(result["untracked_files_listed_only"])
+        self.assertIn("notes.txt", result["output"])
+        self.assertIn("new_module.py", result["output"])
+        self.assertIn("-abcdef", result["output"])
+        self.assertIn("+changed content", result["output"])
+        self.assertNotIn("UNTRACKED_SECRET_MARKER", result["output"])
+        self.assertLessEqual(result["bytes_returned"], 32_000)
+
+    def test_workspace_diff_output_limit_is_enforced(self):
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        subprocess.run(["git", "add", "notes.txt"], cwd=self.root, check=True)
+        subprocess.run([
+            "git", "-c", "user.name=NICK Test", "-c",
+            "user.email=nick-test@example.invalid", "commit", "-qm", "baseline",
+        ], cwd=self.root, check=True)
+        (self.root / "notes.txt").write_text("x" * 8_000, encoding="utf-8")
+        result = WorkspaceDiffInspector(self.root, max_output_bytes=1_024).inspect()
+        self.assertTrue(result["available"], result)
+        self.assertTrue(result["truncated"])
+        self.assertLessEqual(result["bytes_returned"], 1_024)
 
     def test_broker_checks_profile_capabilities(self):
         broker = create_local_tool_broker(self.root)
