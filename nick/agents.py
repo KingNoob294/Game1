@@ -1,7 +1,8 @@
 """Declarative registry for NICK specialist agent profiles.
 
-Profiles describe target responsibilities and capability boundaries. They do not
-create independent model sessions or grant runtime permissions by themselves.
+The profiles express maximum operational autonomy. Restrictions are limited to
+security, project integrity, and confirmed game invariants. Runtime enforcement
+must be implemented by the relevant tool broker; metadata alone grants no access.
 """
 from dataclasses import dataclass
 
@@ -17,41 +18,67 @@ class AgentProfile:
     writes_workspace: bool = False
 
 
+_COMMON_GUARDRAILS = (
+    "security.no_secret_disclosure",
+    "security.no_untrusted_execution",
+    "project.no_destructive_unrecoverable_change",
+    "project.no_gate_bypass",
+    "game_rules.no_unapproved_change",
+)
+
 _PROFILES = (
     AgentProfile("CORE", "مدیر اجرایی",
         "تقسیم وظایف، هماهنگی نقش‌ها، کنترل وابستگی‌ها و گزارش وضعیت.",
-        ("task.plan", "task.route", "workflow.review", "report.compose"),
-        ("game_rules.confirm", "qa.override", "security.override", "un gated merge")),
+        ("task.plan", "task.route", "workflow.review", "report.compose",
+         "search.web", "search.github", "search.docs", "knowledge.read"),
+        _COMMON_GUARDRAILS + ("workflow.no_gate_override",)),
     AgentProfile("RESEARCH", "پژوهشگر",
         "جست‌وجو و ارزیابی شواهد از وب، GitHub، اسناد و دانش محلی.",
-        ("search.web", "search.github", "search.docs", "knowledge.read", "evidence.record"),
-        ("workspace.write", "code.execute", "secret.read")),
+        ("search.web", "search.github", "search.docs", "knowledge.read",
+         "evidence.record", "report.compose"),
+        _COMMON_GUARDRAILS + ("research.no_source_fabrication",)),
     AgentProfile("ARCHITECT", "معمار نرم‌افزار",
         "طراحی معماری، قرارداد ماژول‌ها، وابستگی‌ها و تصمیم‌های فنی.",
-        ("knowledge.read", "design.propose", "decision.propose"),
-        ("game_rules.confirm", "secret.read")),
+        ("knowledge.read", "search.web", "search.github", "search.docs",
+         "design.propose", "decision.propose", "report.compose"),
+        _COMMON_GUARDRAILS + ("game_rules.open_items_require_user_decision",)),
     AgentProfile("DEVELOPER", "توسعه‌دهنده زیرساخت",
         "پیاده‌سازی زیرساخت NICK، اتصال‌ها، ذخیره‌سازی و ابزارهای عمومی.",
-        ("knowledge.read", "workspace.propose", "tests.run"),
-        ("secret.read", "policy.change", "un gated merge"), writes_workspace=True),
+        ("knowledge.read", "search.web", "search.github", "search.docs",
+         "workspace.propose", "workspace.write", "tests.run", "ci.manage",
+         "dependency.manage", "report.compose"),
+        _COMMON_GUARDRAILS + ("project.no_unapproved_paid_service",),
+        writes_workspace=True),
     AgentProfile("GAME_ANDROID", "توسعه‌دهنده بازی و اندروید",
         "توسعه Godot/GDScript، منطق بازی، کارایی و بسته‌بندی Android.",
-        ("knowledge.read", "workspace.propose", "godot.test", "android.build"),
-        ("aircraft.capture_territory", "workers.convert_to_soldiers",
-         "invent.open.game.rules", "un gated merge"), writes_workspace=True),
+        ("knowledge.read", "search.web", "search.github", "search.docs",
+         "workspace.propose", "workspace.write", "godot.test", "android.build",
+         "tests.run", "report.compose"),
+        _COMMON_GUARDRAILS + (
+            "game_rules.aircraft_never_capture_territory",
+            "game_rules.workers_never_convert_to_soldiers",
+            "game_rules.player_and_ai_rules_are_identical",
+            "game_rules.unresolved_values_require_user_decision",
+        ), writes_workspace=True),
     AgentProfile("GAME_ART", "طراح هنری و UI/UX",
         "تولید و نگهداری دارایی‌های بصری، نقشه، رابط و انیمیشن بازی.",
-        ("knowledge.read", "asset.create", "asset.edit", "asset.validate", "workspace.propose"),
-        ("unlicensed.asset.use", "invent.visual.standard", "un gated merge"),
+        ("knowledge.read", "search.web", "search.github", "search.docs",
+         "asset.create", "asset.edit", "asset.validate", "workspace.propose",
+         "workspace.write", "report.compose"),
+        _COMMON_GUARDRAILS + ("assets.require_clear_license_and_provenance",),
         writes_workspace=True),
     AgentProfile("QA", "تضمین کیفیت",
         "طراحی و اجرای مستقل آزمون‌ها و ثبت نقص‌های بازتولیدپذیر.",
-        ("knowledge.read", "tests.design", "tests.run", "defect.report"),
-        ("qa.self_approve", "production.write", "security.override")),
+        ("knowledge.read", "search.web", "search.github", "search.docs",
+         "tests.design", "tests.run", "defect.report", "workspace.propose",
+         "report.compose"),
+        _COMMON_GUARDRAILS + ("qa.never_fabricate_or_suppress_results",)),
     AgentProfile("SECURITY", "امنیت",
         "بازبینی امنیتی کد، ابزارها، اسرار، مجوزها و زنجیره تأمین.",
-        ("knowledge.read", "security.audit", "threat.model", "security.block"),
-        ("secret.disclose", "untrusted.execute", "security.finding.suppress")),
+        ("knowledge.read", "search.web", "search.github", "search.docs",
+         "security.audit", "threat.model", "security.block",
+         "defect.report", "report.compose"),
+        _COMMON_GUARDRAILS + ("security.findings_must_remain_auditable",)),
 )
 
 AGENT_PROFILES = {profile.agent_id: profile for profile in _PROFILES}
