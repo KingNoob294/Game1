@@ -1,9 +1,7 @@
 """Eight-role NICK team engine with isolated model calls and agent memory.
 
-Each role receives a fresh provider instance and a role-scoped prompt. Calls are
-currently sequential to keep execution deterministic and within free-tier quotas.
-The provider adapter is stateless; this module does not claim persistent model
-sessions, parallel workers, or a complete external-tool broker.
+Roles execute sequentially. An optional host-owned ToolBroker can be injected
+for capability-checked tools; no tools are implicitly enabled by this module.
 """
 from __future__ import annotations
 
@@ -73,10 +71,12 @@ class TeamEngine:
     """Execute all eight registered roles with isolated per-role context."""
 
     def __init__(self, store: AgentRuntimeStore,
-                 provider_factory: Callable[[str], object]):
+                 provider_factory: Callable[[str], object],
+                 tool_broker: object | None = None):
         self.store = store
         self.runner = AgentRunner(store)
         self.provider_factory = provider_factory
+        self.tool_broker = tool_broker
 
     def run(self, task: str, evidence: str = "") -> TeamResult:
         if not isinstance(task, str) or not task.strip():
@@ -87,7 +87,6 @@ class TeamEngine:
         results: list[AgentResult] = []
         prior: list[str] = []
         for agent_id in AGENT_ORDER:
-            profile = get_agent_profile(agent_id)
             private_memory = self.store.recall(agent_id, "last_report") or ""
             prompt = _role_prompt(
                 agent_id, task, evidence, "\n\n".join(prior), private_memory
@@ -105,7 +104,9 @@ class TeamEngine:
                 context.remember("last_report", output)
                 return output
 
-            run_id, output = self.runner.run(agent_id, prompt, invoke)
+            run_id, output = self.runner.run(
+                agent_id, prompt, invoke, tool_broker=self.tool_broker
+            )
             results.append(AgentResult(agent_id, run_id, output))
             prior.append(f"## {agent_id}\n{output}")
 
