@@ -16,6 +16,7 @@ class LocalToolTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         (self.root / "tests").mkdir()
+        (self.root / "src").mkdir()
         (self.root / "tests" / "test_sample.py").write_text(
             "import unittest\nclass Sample(unittest.TestCase):\n"
             " def test_ok(self): self.assertEqual(2 + 2, 4)\n", encoding="utf-8"
