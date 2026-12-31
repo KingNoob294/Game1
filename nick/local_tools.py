@@ -198,6 +198,71 @@ class WorkspaceWriter:
         }
 
 
+
+class WorkspaceDiffInspector:
+    """Read-only, fixed-command Git status/diff inspection with strict bounds."""
+
+    def __init__(self, root: str | Path, max_output_bytes: int = 32_000,
+                 max_timeout_seconds: int = 20):
+        self.root = Path(root).resolve(strict=True)
+        if not self.root.is_dir():
+            raise ValueError("workspace root must be a directory")
+        self.max_output_bytes = max(1_024, min(int(max_output_bytes), 100_000))
+        self.max_timeout_seconds = max(1, min(int(max_timeout_seconds), 30))
+
+    def inspect(self, timeout_seconds: int = 10) -> dict:
+        timeout = max(1, min(int(timeout_seconds), self.max_timeout_seconds))
+        clean_env = {
+            "PATH": os.defpath,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_TERMINAL_PROMPT": "0",
+            "GIT_OPTIONAL_LOCKS": "0",
+            "LC_ALL": "C",
+        }
+        commands = (
+            ["git", "status", "--short", "--untracked-files=normal"],
+            ["git", "diff", "--no-ext-diff", "--no-textconv", "--no-color",
+             "--unified=3", "HEAD", "--"],
+        )
+        outputs = []
+        try:
+            for command in commands:
+                completed = subprocess.run(
+                    command, cwd=self.root, env=clean_env, text=False,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    timeout=timeout, check=False, shell=False, close_fds=True,
+                )
+                if completed.returncode != 0:
+                    error = completed.stderr[:2_000].decode("utf-8", errors="replace")
+                    return {
+                        "available": False,
+                        "reason": "git inspection command failed",
+                        "returncode": completed.returncode,
+                        "error": error,
+                    }
+                outputs.append(completed.stdout)
+        except subprocess.TimeoutExpired:
+            return {"available": False, "reason": "git inspection timed out",
+                    "timed_out": True}
+
+        status = outputs[0].decode("utf-8", errors="replace")
+        diff = outputs[1].decode("utf-8", errors="replace")
+        combined = ("STATUS\\n" + status + "\\nDIFF (tracked changes vs HEAD)\\n" + diff).encode("utf-8")
+        truncated = len(combined) > self.max_output_bytes
+        if truncated:
+            combined = combined[:self.max_output_bytes]
+        rendered = combined.decode("utf-8", errors="replace")
+        return {
+            "available": True,
+            "tracked_diff_included": True,
+            "untracked_files_listed_only": True,
+            "truncated": truncated,
+            "bytes_returned": len(combined),
+            "output": rendered,
+        }
+
+
 def create_local_tool_broker(root: str | Path):
     """Create the explicit broker used by the CLI; handlers remain host-owned."""
     from .tool_broker import ToolBroker
@@ -205,9 +270,11 @@ def create_local_tool_broker(root: str | Path):
     workspace = WorkspaceReader(root)
     tests = FixedPythonTestRunner(root)
     writer = WorkspaceWriter(root)
+    diff = WorkspaceDiffInspector(root)
     return ToolBroker({
         "workspace.read": workspace.read,
         "workspace.list": workspace.list,
         "tests.run": tests.run,
         "workspace.write": writer.write,
+        "workspace.diff": diff.inspect,
     })
