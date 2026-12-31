@@ -57,6 +57,7 @@ class TeamEngineTests(unittest.TestCase):
         self.assertEqual(len(result.results), len(AGENT_ORDER))
         self.assertEqual(invoked, ["."] * len(AGENT_ORDER))
         self.assertIn("run_python_tests", observed[AGENT_ORDER.index("QA")])
+        self.assertIn("workspace_diff", observed[AGENT_ORDER.index("SECURITY")])
         self.assertNotIn("run_python_tests", observed[AGENT_ORDER.index("RESEARCH")])
         self.assertTrue(all(item.output == "tool-report" for item in result.results))
 
