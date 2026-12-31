@@ -43,7 +43,7 @@ def _normalize_path(value: str, *, allow_root: bool = False) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValueError("workspace path must be non-empty text")
     path = PurePosixPath(value)
-    if path.is_absolute() or ".." in path.parts or "\\\\" in value:
+    if path.is_absolute() or ".." in path.parts or "\\" in value:
         raise ValueError("workspace path must be relative and stay in the workspace")
     normalized = path.as_posix().rstrip("/")
     if normalized in {"", "."}:
