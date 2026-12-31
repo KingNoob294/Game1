@@ -15,6 +15,7 @@ class FakeBroker:
         if capability == "workspace.list":
             return [
                 {"name": "docs", "kind": "directory"},
+                {"name": "scenes", "kind": "directory"},
                 {"name": "game", "kind": "directory"},
                 {"name": "nick", "kind": "directory"},
                 {"name": "tests", "kind": "directory"},
