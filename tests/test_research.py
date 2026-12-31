@@ -68,7 +68,7 @@ class ResearchEngineTests(unittest.TestCase):
         self.assertEqual(result.answer, "Grounded answer")
         self.assertEqual(result.sources[0].uri, "https://example.com/")
         self.assertEqual(result.search_queries, ("test query",))
-        self.assertIn("google_search", captured["payload"]["tools"][0])
+        self.assertIn("googleSearch", captured["payload"]["tools"][0])
         self.assertNotIn("test-key", captured["url"])
 
     def test_missing_grounding_metadata_is_not_fabricated(self):
