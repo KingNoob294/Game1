@@ -1,7 +1,7 @@
 """Host-owned per-agent workspace path scopes for NICK.
 
-Scopes constrain writes and validate changed paths. Model arguments cannot
-supply or widen a scope. Read access remains governed by role capabilities.
+Scopes constrain writes. Model arguments cannot supply or widen a scope.
+Read access and global change validation remain governed by role capabilities.
 """
 from __future__ import annotations
 
@@ -77,21 +77,9 @@ class AgentScopedToolBroker:
                     profile, capability,
                     f"{profile.agent_id} cannot write outside its configured workspace scope.",
                 )
-        result = self._broker.invoke(profile, capability, **arguments)
-        if capability == "workspace.validate" and isinstance(result, dict) and result.get("available"):
-            findings = list(result.get("findings", []))
-            changed_paths = result.get("changed_paths", [])
-            for item in changed_paths:
-                path = item.get("path") if isinstance(item, dict) else None
-                if not isinstance(path, str) or not _within(path, scopes):
-                    findings.append(f"out-of-scope change for {profile.agent_id}: {path}")
-            result = dict(result)
-            result["findings"] = findings
-            result["passed"] = not findings
-            result["scope_checked"] = True
-            result["scope_status"] = "checked"
-            result["allowed_paths"] = list(scopes)
-        return result
+        # Validation is intentionally global: Git status includes the shared
+        # working tree, which may contain changes authored by other specialists.
+        return self._broker.invoke(profile, capability, **arguments)
 
     @property
     def audit_events(self):
