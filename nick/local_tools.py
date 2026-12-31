@@ -318,15 +318,17 @@ class WorkspaceDiffInspector:
         }
 
 
-def create_local_tool_broker(root: str | Path):
+def create_local_tool_broker(root: str | Path, allowed_paths: tuple[str, ...] | list[str] | None = None):
     """Create the explicit broker used by the CLI; handlers remain host-owned."""
     from .tool_broker import ToolBroker
+    from .change_validation import WorkspaceChangeValidator
 
     workspace = WorkspaceReader(root)
     tests = FixedPythonTestRunner(root)
     writer = WorkspaceWriter(root)
     diff = WorkspaceDiffInspector(root)
     godot_tests = FixedGodotTestRunner(root)
+    change_validator = WorkspaceChangeValidator(root, allowed_paths=allowed_paths)
     return ToolBroker({
         "workspace.read": workspace.read,
         "workspace.list": workspace.list,
@@ -334,4 +336,5 @@ def create_local_tool_broker(root: str | Path):
         "workspace.write": writer.write,
         "workspace.diff": diff.inspect,
         "godot.test": godot_tests.run,
+        "workspace.validate": change_validator.validate,
     })
