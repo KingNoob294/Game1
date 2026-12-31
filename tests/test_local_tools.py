@@ -20,6 +20,8 @@ class LocalToolTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         (self.root / "tests").mkdir()
         (self.root / "src").mkdir()
+        (self.root / "project.godot").write_text("[application]\\nconfig/name=\\\"NICK Test\\\"\\n", encoding="utf-8")
+        (self.root / "tests" / "test_simulation.gd").write_text("extends SceneTree\\nfunc _initialize(): quit(0)\\n", encoding="utf-8")
         (self.root / "tests" / "test_sample.py").write_text(
             "import unittest\nclass Sample(unittest.TestCase):\n"
             " def test_ok(self): self.assertEqual(2 + 2, 4)\n", encoding="utf-8"
