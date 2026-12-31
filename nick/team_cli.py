@@ -1,13 +1,36 @@
 """Command-line entry point for the eight-agent NICK team."""
 import argparse
 import sys
+from pathlib import Path
 
 from .agent_runtime import AgentRuntimeStore
 from .config import Config
 from .connectors.github import GitHubError, GitHubReader
 from .orchestrator import _source_context
 from .providers.gemini import GeminiProvider, ProviderError
+from .research import GeminiGoogleSearchProvider, ResearchEngine, ResearchError
 from .team_engine import TeamEngine
+
+
+def _research_context(results):
+    blocks = []
+    for result in results:
+        blocks.append(
+            f"\n--- GOOGLE SEARCH QUERY: {result.query} ---\n"
+            f"Grounded answer:\n{result.answer}\n"
+            "Sources (verified grounding metadata only):\n"
+            + ("\n".join(f"- {s.title}: {s.uri}" for s in result.sources)
+               or "- No grounding sources were returned; do not treat this answer as verified.")
+            + "\nSearch queries:\n"
+            + ("\n".join(f"- {q}" for q in result.search_queries)
+               or "- No search query metadata was returned.")
+        )
+        if result.suggestions_html:
+            target = Path(".nick/google-search-suggestions.html")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(result.suggestions_html, encoding="utf-8")
+            print(f"Google Search suggestions saved to: {target}", file=sys.stderr)
+    return "\n".join(blocks)
 
 
 def main():
@@ -19,21 +42,30 @@ def main():
         print("NICK run failed: GEMINI_API_KEY is not configured.", file=sys.stderr)
         raise SystemExit(2)
     try:
+        task = " ".join(args.task)
         reader = GitHubReader(cfg.github_token)
         documents = reader.read_allowlisted_documents(
             cfg.repositories, cfg.max_files_per_repository,
             cfg.max_file_chars, cfg.max_total_chars
         ) if cfg.repositories else []
+        search = ResearchEngine((
+            GeminiGoogleSearchProvider(cfg.gemini_api_key, cfg.gemini_model),
+        ))
+        web_evidence = _research_context(search.search(task))
+        repository_evidence = _source_context(documents)
+        evidence = "\n\n".join(
+            part for part in (web_evidence, repository_evidence) if part
+        )
         engine = TeamEngine(
             AgentRuntimeStore(".nick/agents.sqlite3"),
             lambda agent_id: GeminiProvider(cfg.gemini_api_key, cfg.gemini_model),
         )
-        result = engine.run(" ".join(args.task), evidence=_source_context(documents))
-    except (ProviderError, GitHubError, OSError, ValueError) as exc:
+        result = engine.run(task, evidence=evidence)
+    except (ProviderError, GitHubError, ResearchError, OSError, ValueError) as exc:
         print(f"NICK team run failed: {exc}", file=sys.stderr)
         raise SystemExit(2) from None
     for item in result.results:
-        print("\n" + "=" * 18 + " NICK " + item.agent_id + " " + "=" * 18)
+        print("\\n" + "=" * 18 + " NICK " + item.agent_id + " " + "=" * 18)
         print(item.output)
 
 
