@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 from .agent_runtime import AgentRuntimeStore
+from .agent_scopes import AgentScopedToolBroker
 from .config import Config
 from .connectors.github import GitHubError, GitHubReader
 from .local_tools import create_local_tool_broker
@@ -71,7 +72,8 @@ def main():
         evidence = "\n\n".join(
             part for part in (research_evidence, repository_evidence) if part
         )
-        broker = create_local_tool_broker(root)
+        base_broker = create_local_tool_broker(root)
+        broker = AgentScopedToolBroker(base_broker)
         engine = TeamEngine(
             AgentRuntimeStore(root / ".nick/agents.sqlite3"),
             lambda agent_id: GeminiProvider(cfg.gemini_api_key, cfg.gemini_model),
