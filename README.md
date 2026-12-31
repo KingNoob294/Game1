@@ -1,44 +1,35 @@
 # NICK — Offline-first development agent foundation
 
-NICK is a modular, human-supervised multi-agent development assistant for the **کلید توسعه** game project. The first runtime is a Python CLI designed for Android Termux and desktop Python 3.11+.
+NICK is a modular, human-supervised multi-agent development assistant for the **کلید توسعه** game project. The runtime is a Python CLI designed for Android Termux and desktop Python 3.11+; the game foundation is Godot 4 and GDScript.
 
 ## Implemented
 
 - Sequential specialist roles: Research → Architect → Developer → QA → Security → Core.
 - Gemini API adapter configured through environment variables.
 - Read-only GitHub repository discovery with an explicit repository allowlist.
-- Persistent SQLite task history, project memory, decision ledger, and source provenance.
+- Persistent SQLite task history, project memory, decision ledger, source provenance, and test-run history.
 - Explicitly approved workspace proposals; no automatic execution of retrieved code.
-- Bounded validation runner with a fixed command allowlist, timeout, capped output, and test-run history.
-- GitHub Actions CI for Python compilation, unit tests, and package metadata.
+- Bounded validation runner with fixed commands, timeout, capped output, and no shell.
+- Godot 4 project skeleton with country/region data models and a deterministic, manually advanced simulation clock.
+- CI for Python tests and Godot headless import/runtime tests.
 
 ## Quick start
 
-Python 3.11+ is required.
+Python 3.11+ is required for NICK. Godot 4 is required to run the game project.
 
     python -m venv .venv
     . .venv/bin/activate
     pip install -e .
-
-Set credentials in the shell environment, never commit them:
-
-    export GEMINI_API_KEY='your-rotated-key'
-    export GITHUB_TOKEN='read-only-fine-grained-token'
-    export NICK_REPOSITORIES='owner/repo-one,owner/repo-two'
-
-Then run:
-
-    nick doctor
-    nick repos
     nick verify --workspace .
 
-On Android, use Termux with Python 3.11+.
+Open this repository in Godot 4 or run:
 
-## Validation runner
+    godot --headless --path . --editor --quit
+    godot --headless --path . --script res://tests/test_simulation.gd
 
-`nick verify` runs only fixed commands: Python compileall, unittest discovery, and TOML metadata parsing. Each command has a timeout, no shell is used, output is capped, and only a minimal environment is passed to child processes. If a `project.godot` file and a Godot executable are present, a headless editor import check is added; otherwise it is reported as SKIPPED.
+## Game foundation scope
 
-This is a bounded command runner, **not an OS-level security sandbox**. It does not execute model-generated commands or arbitrary proposals. Run untrusted projects in a separate OS/container sandbox before enabling broader execution.
+The initial Godot layer contains region terrain categories (plains, highlands, mountains), country and region registries, region ownership validation, and a pause-aware simulation clock. It intentionally does not invent gameplay constants or rules that remain undecided. See `docs/STAGE_4_GODOT_CORE_FA.md`.
 
 ## Safety and limits
 
@@ -48,5 +39,6 @@ This is a bounded command runner, **not an OS-level security sandbox**. It does 
 - The GitHub connector remains read-only; NICK does not push to external repositories.
 - No code is automatically merged into the game project.
 - Gemini quotas and free-tier eligibility are controlled by Google; no billing is enabled by this project.
+- The bounded NICK runner is not an OS-level sandbox.
 
 NICK is an executable development foundation, not a fully autonomous software engineer.
