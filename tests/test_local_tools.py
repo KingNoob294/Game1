@@ -39,7 +39,7 @@ class LocalToolTests(unittest.TestCase):
 
     def test_workspace_list_returns_sorted_metadata(self):
         result = WorkspaceReader(self.root).list(".")
-        self.assertEqual([item["name"] for item in result], ["notes.txt", "src", "tests"])
+        self.assertEqual([item["name"] for item in result], ["notes.txt", "project.godot", "src", "tests"])
 
     def test_absolute_and_escape_paths_are_rejected(self):
         reader = WorkspaceReader(self.root)
@@ -162,9 +162,9 @@ class LocalToolTests(unittest.TestCase):
         self.assertFalse(result["passed"])
 
     def test_godot_test_capability_is_role_scoped(self):
-        broker = create_local_tool_broker(self.root)
         with patch("nick.local_tools.shutil.which", return_value="/usr/bin/godot"), \
              patch("nick.local_tools.subprocess.run") as run:
+            broker = create_local_tool_broker(self.root)
             run.return_value.returncode = 0
             run.return_value.stdout = b"PASS"
             result = broker.invoke(get_agent_profile("QA"), "godot.test")
