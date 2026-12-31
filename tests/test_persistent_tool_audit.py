@@ -9,7 +9,7 @@ class AuditTests(unittest.TestCase):
     def test_success_persists_metadata_without_payload(self):
         with tempfile.TemporaryDirectory() as tmp:
             store = AgentRuntimeStore(Path(tmp) / 'audit.sqlite3')
-            broker = PersistentAuditBroker(ToolBroker({'workspace.read': lambda path: {'content': 'PRIVATE'}}), store)
+            broker = PersistentAuditBroker(ToolBroker({'workspace.read': lambda path, **kwargs: {'content': 'PRIVATE'}}), store)
             broker.invoke(get_agent_profile('CORE'), 'workspace.read', path='README.md')
             event = store.tool_audit_events()[0]
             self.assertEqual(event['status'], 'completed')
