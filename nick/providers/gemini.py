@@ -109,6 +109,8 @@ class GeminiProvider:
                     raise ProviderError("Gemini returned neither text nor a function call.")
                 return answer
 
+            if calls_used + len(calls) > max_tool_calls:
+                raise ProviderError("Gemini tool-call limit exceeded.")
             contents.append(model_content)
             responses = []
             for call in calls:
@@ -117,8 +119,6 @@ class GeminiProvider:
                 if not isinstance(name, str) or name not in names or not isinstance(arguments, dict):
                     raise ProviderError("Gemini requested an undeclared or malformed tool.")
                 calls_used += 1
-                if calls_used > max_tool_calls:
-                    raise ProviderError("Gemini tool-call limit exceeded.")
                 try:
                     result = execute_tool(name, arguments)
                     serialized = json.dumps(result, ensure_ascii=False, default=str)
