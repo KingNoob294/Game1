@@ -74,10 +74,15 @@ class ResearchEngine:
         seen = set()
         for provider in self.providers:
             result = provider.search(query.strip())
-            if not isinstance(result, ResearchResult):
+            if (not isinstance(result, ResearchResult)
+                    or not isinstance(result.query, str)
+                    or not isinstance(result.answer, str)
+                    or not isinstance(result.sources, (tuple, list))):
                 raise ResearchError("A search provider returned an invalid result.")
             sources = []
             for source in result.sources:
+                if not isinstance(source, ResearchSource):
+                    continue
                 safe = _safe_source(
                     {"title": source.title, "uri": source.uri,
                      "snippet": source.snippet}, source.provider
@@ -91,8 +96,11 @@ class ResearchEngine:
             results.append(ResearchResult(
                 query=result.query[:512], answer=result.answer[:12000],
                 sources=tuple(sources), search_queries=tuple(
-                    q[:512] for q in result.search_queries[:10] if isinstance(q, str)
-                ), suggestions_html=result.suggestions_html[:20000],
+                    q[:512] for q in result.search_queries[:10]
+                    if isinstance(q, str)
+                ) if isinstance(result.search_queries, (tuple, list)) else (),
+                suggestions_html=result.suggestions_html[:20000]
+                if isinstance(result.suggestions_html, str) else "",
             ))
             if len(seen) >= self.max_sources:
                 break
