@@ -34,7 +34,7 @@ class LocalToolTests(unittest.TestCase):
 
     def test_workspace_list_returns_sorted_metadata(self):
         result = WorkspaceReader(self.root).list(".")
-        self.assertEqual([item["name"] for item in result], ["notes.txt", "tests"])
+        self.assertEqual([item["name"] for item in result], ["notes.txt", "src", "tests"])
 
     def test_absolute_and_escape_paths_are_rejected(self):
         reader = WorkspaceReader(self.root)
