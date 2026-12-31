@@ -1,0 +1,74 @@
+import unittest
+
+from nick.agents import get_agent_profile
+from nick.agent_runtime import AgentExecutionContext, AgentRuntimeStore, CapabilityDenied
+from nick.model_tools import execute_model_tool, tool_declarations_for_profile
+from nick.providers.gemini import GeminiProvider, ProviderError
+
+
+class GeminiToolCallingTests(unittest.TestCase):
+    def test_declarations_are_filtered_by_agent_capability(self):
+        qa = {item["name"] for item in tool_declarations_for_profile(get_agent_profile("QA"))}
+        research = {item["name"] for item in tool_declarations_for_profile(get_agent_profile("RESEARCH"))}
+        self.assertEqual(qa, {"workspace_read", "workspace_list", "run_python_tests"})
+        self.assertEqual(research, {"workspace_read", "workspace_list"})
+
+    def test_argument_validation_and_capability_check(self):
+        store = AgentRuntimeStore(":memory:")
+        calls = []
+        class Broker:
+            def invoke(self, profile, capability, **arguments):
+                calls.append((profile.agent_id, capability, arguments))
+                return {"ok": True}
+        context = AgentExecutionContext(get_agent_profile("QA"), store, Broker())
+        self.assertEqual(execute_model_tool(context, "workspace_read", {"path": "README.md"}), {"ok": True})
+        with self.assertRaises(ValueError):
+            execute_model_tool(context, "workspace_read", {"path": "README.md", "extra": True})
+        denied = AgentExecutionContext(get_agent_profile("RESEARCH"), store, Broker())
+        with self.assertRaises(CapabilityDenied):
+            execute_model_tool(denied, "run_python_tests", {})
+        self.assertEqual(len(calls), 1)
+
+    def test_gemini_function_call_round_trip(self):
+        requests = []
+        def transport(payload):
+            requests.append(payload)
+            if len(requests) == 1:
+                return {"candidates": [{"content": {"role": "model", "parts": [
+                    {"functionCall": {"name": "workspace_list", "args": {"path": "."}}}
+                ]}}]}
+            return {"candidates": [{"content": {"parts": [{"text": "Workspace inspected."}]}}]}
+        provider = GeminiProvider("test-key", "gemini-test")
+        provider._request = transport
+        executed = []
+        answer = provider.generate_with_tools(
+            "inspect", [{"name": "workspace_list", "parameters": {"type": "OBJECT"}}],
+            lambda name, args: executed.append((name, args)) or [{"name": "README.md"}],
+        )
+        self.assertEqual(answer, "Workspace inspected.")
+        self.assertEqual(executed, [("workspace_list", {"path": "."})])
+        self.assertEqual(requests[1]["contents"][-1]["parts"][0]["functionResponse"]["name"], "workspace_list")
+        self.assertIn("functionDeclarations", requests[0]["tools"][0])
+
+    def test_undeclared_function_call_is_rejected(self):
+        provider = GeminiProvider("test-key", "gemini-test")
+        provider._request = lambda payload: {"candidates": [{"content": {"parts": [
+            {"functionCall": {"name": "delete_everything", "args": {}}}
+        ]}}]}
+        with self.assertRaises(ProviderError):
+            provider.generate_with_tools("task", [{"name": "workspace_read"}], lambda *_: None)
+
+    def test_round_limit_is_enforced(self):
+        provider = GeminiProvider("test-key", "gemini-test")
+        provider._request = lambda payload: {"candidates": [{"content": {"role": "model", "parts": [
+            {"functionCall": {"name": "workspace_list", "args": {}}}
+        ]}}]}
+        with self.assertRaises(ProviderError):
+            provider.generate_with_tools(
+                "task", [{"name": "workspace_list"}], lambda *_: {},
+                max_rounds=1,
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
