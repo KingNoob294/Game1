@@ -54,6 +54,13 @@ class LocalToolTests(unittest.TestCase):
         finally:
             outside.unlink(missing_ok=True)
 
+    def test_workspace_reader_rejects_internal_symlink_to_other_file(self):
+        restricted = self.root / "restricted.txt"
+        restricted.write_text("PRIVATE", encoding="utf-8")
+        (self.root / "src" / "alias.txt").symlink_to(restricted)
+        with self.assertRaises(LocalToolError):
+            WorkspaceReader(self.root).read("src/alias.txt")
+
     def test_fixed_test_runner_runs_only_unittest_discovery(self):
         result = FixedPythonTestRunner(self.root).run(timeout_seconds=10)
         self.assertTrue(result["passed"], result["output"])

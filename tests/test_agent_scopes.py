@@ -12,6 +12,15 @@ class FakeBroker:
 
     def invoke(self, profile, capability, **arguments):
         self.calls.append((profile.agent_id, capability, arguments))
+        if capability == "workspace.list":
+            return [
+                {"name": "docs", "kind": "directory"},
+                {"name": "scenes", "kind": "directory"},
+                {"name": "game", "kind": "directory"},
+                {"name": "nick", "kind": "directory"},
+                {"name": "tests", "kind": "directory"},
+                {"name": ".git", "kind": "directory"},
+            ]
         return {"passed": True, "scope_status": "not_configured"}
 
 
@@ -73,11 +82,37 @@ class AgentScopeTests(unittest.TestCase):
     def test_model_cannot_escape_scope_with_absolute_or_parent_path(self):
         broker = AgentScopedToolBroker(FakeBroker())
         profile = get_agent_profile("ARCHITECT")
-        for path in ("/tmp/escape.py", "../outside.py", "docs/../../outside.py"):
+        for path in ("/tmp/escape.py", "../outside.py", "docs/../../outside.py", "docs\\..\\outside.py"):
             with self.subTest(path=path):
                 with self.assertRaises(CapabilityDenied):
                     broker.invoke(profile, "workspace.write", path=path,
                                   content="x", create=True)
+
+    def test_read_scopes_allow_only_role_relevant_files(self):
+        broker = AgentScopedToolBroker(FakeBroker())
+        architect = get_agent_profile("ARCHITECT")
+        broker.invoke(architect, "workspace.read", path="docs/ADR.md")
+        broker.invoke(architect, "workspace.read", path="game/core/world_state.gd")
+        with self.assertRaises(CapabilityDenied):
+            broker.invoke(architect, "workspace.read", path="unknown/private.py")
+        with self.assertRaises(CapabilityDenied):
+            broker.invoke(architect, "workspace.read", path=".env.local")
+
+    def test_root_listing_is_filtered_to_role_scope(self):
+        base = FakeBroker()
+        broker = AgentScopedToolBroker(base)
+        result = broker.invoke(get_agent_profile("GAME_ART"), "workspace.list")
+        self.assertEqual([item["name"] for item in result], ["docs", "scenes"])
+        self.assertNotIn(".git", [item["name"] for item in result])
+
+    def test_read_only_researcher_can_read_but_cannot_write(self):
+        base = FakeBroker()
+        broker = AgentScopedToolBroker(base)
+        researcher = get_agent_profile("RESEARCH")
+        broker.invoke(researcher, "workspace.read", path="nick/team_engine.py")
+        with self.assertRaises(CapabilityDenied):
+            broker.invoke(researcher, "workspace.write", path="docs/report.md",
+                          content="x", create=True)
 
     def test_global_validation_is_delegated_without_agent_scope_false_positive(self):
         base = FakeBroker()
