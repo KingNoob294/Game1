@@ -8,7 +8,10 @@ from .config import Config
 from .connectors.github import GitHubError, GitHubReader
 from .orchestrator import _source_context
 from .providers.gemini import GeminiProvider, ProviderError
-from .research import GeminiGoogleSearchProvider, ResearchEngine, ResearchError
+from .research import (
+    GeminiGoogleSearchProvider, GitHubCodeSearchProvider,
+    ResearchEngine, ResearchError,
+)
 from .team_engine import TeamEngine
 
 
@@ -16,17 +19,19 @@ def _research_context(results):
     blocks = []
     for result in results:
         blocks.append(
-            f"\n--- GOOGLE SEARCH QUERY: {result.query} ---\n"
+            f"\n--- RESEARCH QUERY [{result.language or 'unspecified'}]: {result.query} ---\n"
             f"Grounded answer:\n{result.answer}\n"
-            "Sources (verified grounding metadata only):\n"
-            + ("\n".join(f"- {s.title}: {s.uri}" for s in result.sources)
-               or "- No grounding sources were returned; do not treat this answer as verified.")
+            "Sources (grounding or repository metadata only):\n"
+            + ("\n".join(f"- {s.title}: {s.uri}\n  {s.snippet}" for s in result.sources)
+               or "- No grounded sources were returned; do not treat this answer as verified.")
             + "\nSearch queries:\n"
             + ("\n".join(f"- {q}" for q in result.search_queries)
                or "- No search query metadata was returned.")
         )
         if result.suggestions_html:
-            target = Path(".nick/google-search-suggestions.html")
+            language = result.language or "unknown"
+            safe_language = "".join(ch for ch in language if ch.isalnum() or ch == "-")
+            target = Path(f".nick/google-search-suggestions-{safe_language}.html")
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(result.suggestions_html, encoding="utf-8")
             print(f"Google Search suggestions saved to: {target}", file=sys.stderr)
@@ -48,13 +53,21 @@ def main():
             cfg.repositories, cfg.max_files_per_repository,
             cfg.max_file_chars, cfg.max_total_chars
         ) if cfg.repositories else []
-        search = ResearchEngine((
-            GeminiGoogleSearchProvider(cfg.gemini_api_key, cfg.gemini_model),
-        ))
-        web_evidence = _research_context(search.search(task))
+        providers = [
+            GeminiGoogleSearchProvider(
+                cfg.gemini_api_key, cfg.gemini_model, language=language
+            )
+            for language in cfg.research_languages
+        ]
+        if cfg.github_token and cfg.repositories:
+            providers.append(GitHubCodeSearchProvider(
+                cfg.github_token, cfg.repositories
+            ))
+        search = ResearchEngine(tuple(providers), max_sources=60)
+        research_evidence = _research_context(search.search(task))
         repository_evidence = _source_context(documents)
         evidence = "\n\n".join(
-            part for part in (web_evidence, repository_evidence) if part
+            part for part in (research_evidence, repository_evidence) if part
         )
         engine = TeamEngine(
             AgentRuntimeStore(".nick/agents.sqlite3"),
