@@ -5,9 +5,13 @@ exposed. No arbitrary shell, write, delete, network, or user-supplied command.
 """
 from __future__ import annotations
 
+import hashlib
 import os
+import stat
 import subprocess
 import sys
+import tempfile
+import threading
 from pathlib import Path
 
 
@@ -89,14 +93,121 @@ class FixedPythonTestRunner:
                     "output": raw[-30_000:]}
 
 
+
+class WorkspaceWriter:
+    """Bounded atomic UTF-8 writes with explicit create/update preconditions."""
+
+    ALLOWED_SUFFIXES = {
+        ".py", ".gd", ".gdshader", ".tscn", ".tres", ".json", ".toml",
+        ".md", ".yml", ".yaml", ".cfg", ".txt", ".xml", ".svg",
+    }
+    BLOCKED_PARTS = {".git", ".nick"}
+    BLOCKED_NAMES = {
+        ".env", ".env.local", ".env.production", "credentials",
+        "credentials.json", "secrets", "secrets.json", "id_rsa",
+        "id_ed25519",
+    }
+
+    def __init__(self, root: str | Path, max_write_bytes: int = 256_000):
+        self.root = Path(root).resolve(strict=True)
+        if not self.root.is_dir():
+            raise ValueError("workspace root must be a directory")
+        self.max_write_bytes = max(1, min(int(max_write_bytes), 1_000_000))
+        self._lock = threading.RLock()
+
+    def _target(self, relative_path: str) -> Path:
+        if not isinstance(relative_path, str) or not relative_path.strip():
+            raise ValueError("path must be non-empty relative text")
+        candidate = Path(relative_path)
+        if candidate.is_absolute() or ".." in candidate.parts:
+            raise LocalToolError("absolute and parent-traversal paths are not permitted")
+        if any(part in self.BLOCKED_PARTS for part in candidate.parts):
+            raise LocalToolError("protected workspace paths are not writable")
+        if candidate.name.lower() in self.BLOCKED_NAMES or candidate.name.lower().startswith(".env."):
+            raise LocalToolError("secret-like files are not writable")
+        if candidate.suffix.lower() not in self.ALLOWED_SUFFIXES:
+            raise LocalToolError("file extension is not allowed for text writes")
+        parent = self.root
+        for part in candidate.parts[:-1]:
+            parent = parent / part
+            try:
+                mode = parent.lstat().st_mode
+            except FileNotFoundError:
+                raise LocalToolError("parent directory does not exist") from None
+            if stat.S_ISLNK(mode) or not stat.S_ISDIR(mode):
+                raise LocalToolError("symlink or non-directory path component rejected")
+        target = parent / candidate.name
+        try:
+            mode = target.lstat().st_mode
+        except FileNotFoundError:
+            return target
+        if stat.S_ISLNK(mode) or not stat.S_ISREG(mode):
+            raise LocalToolError("target must be a regular non-symlink file")
+        if not target.resolve(strict=True).is_relative_to(self.root):
+            raise LocalToolError("target escapes the configured workspace")
+        return target
+
+    def write(self, path: str, content: str, expected_sha256: str | None = None,
+              create: bool = False) -> dict:
+        if not isinstance(content, str):
+            raise TypeError("content must be UTF-8 text")
+        if type(create) is not bool:
+            raise TypeError("create must be a boolean")
+        encoded = content.encode("utf-8")
+        if len(encoded) > self.max_write_bytes:
+            raise LocalToolError("content exceeds the configured write limit")
+        if create and expected_sha256 is not None:
+            raise LocalToolError("create requests must not include expected_sha256")
+        if not create and (not isinstance(expected_sha256, str)
+                           or len(expected_sha256) != 64
+                           or any(ch not in "0123456789abcdef" for ch in expected_sha256)):
+            raise LocalToolError("updates require a lowercase SHA-256 precondition")
+        with self._lock:
+            target = self._target(path)
+            exists = target.exists()
+            if create and exists:
+                raise LocalToolError("create target already exists")
+            if not create and not exists:
+                raise LocalToolError("update target does not exist")
+            old_mode = None
+            if exists:
+                old = target.read_bytes()
+                actual = hashlib.sha256(old).hexdigest()
+                if actual != expected_sha256:
+                    raise LocalToolError("SHA-256 precondition failed; file changed")
+                old_mode = stat.S_IMODE(target.stat().st_mode)
+            fd, temporary = tempfile.mkstemp(prefix=".nick-write-", dir=target.parent)
+            try:
+                with os.fdopen(fd, "wb") as stream:
+                    stream.write(encoded)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                if old_mode is not None:
+                    os.chmod(temporary, old_mode)
+                os.replace(temporary, target)
+            finally:
+                try:
+                    os.unlink(temporary)
+                except FileNotFoundError:
+                    pass
+        return {
+            "path": target.relative_to(self.root).as_posix(),
+            "created": create,
+            "bytes_written": len(encoded),
+            "sha256": hashlib.sha256(encoded).hexdigest(),
+        }
+
+
 def create_local_tool_broker(root: str | Path):
     """Create the explicit broker used by the CLI; handlers remain host-owned."""
     from .tool_broker import ToolBroker
 
     workspace = WorkspaceReader(root)
     tests = FixedPythonTestRunner(root)
+    writer = WorkspaceWriter(root)
     return ToolBroker({
         "workspace.read": workspace.read,
         "workspace.list": workspace.list,
         "tests.run": tests.run,
+        "workspace.write": writer.write,
     })
