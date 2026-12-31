@@ -58,6 +58,20 @@ class GeminiToolCallingTests(unittest.TestCase):
         with self.assertRaises(ProviderError):
             provider.generate_with_tools("task", [{"name": "workspace_read"}], lambda *_: None)
 
+    def test_tool_call_batch_limit_is_checked_before_execution(self):
+        provider = GeminiProvider("test-key", "gemini-test")
+        provider._request = lambda payload: {"candidates": [{"content": {"role": "model", "parts": [
+            {"functionCall": {"name": "workspace_list", "args": {}}},
+            {"functionCall": {"name": "workspace_list", "args": {}}},
+        ]}}]}
+        executed = []
+        with self.assertRaises(ProviderError):
+            provider.generate_with_tools(
+                "task", [{"name": "workspace_list"}],
+                lambda *_: executed.append(True), max_tool_calls=1,
+            )
+        self.assertEqual(executed, [])
+
     def test_round_limit_is_enforced(self):
         provider = GeminiProvider("test-key", "gemini-test")
         provider._request = lambda payload: {"candidates": [{"content": {"role": "model", "parts": [
