@@ -248,7 +248,7 @@ class WorkspaceDiffInspector:
 
         status = outputs[0].decode("utf-8", errors="replace")
         diff = outputs[1].decode("utf-8", errors="replace")
-        combined = ("STATUS\\n" + status + "\\nDIFF (tracked changes vs HEAD)\\n" + diff).encode("utf-8")
+        combined = ("STATUS\n" + status + "\nDIFF (tracked changes vs HEAD)\n" + diff).encode("utf-8")
         truncated = len(combined) > self.max_output_bytes
         if truncated:
             combined = combined[:self.max_output_bytes]
