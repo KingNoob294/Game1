@@ -1,3 +1,4 @@
+import hashlib
 import tempfile
 import unittest
 from pathlib import Path
@@ -5,7 +6,7 @@ from pathlib import Path
 from nick.agents import get_agent_profile
 from nick.agent_runtime import CapabilityDenied
 from nick.local_tools import (
-    FixedPythonTestRunner, LocalToolError, WorkspaceReader,
+    FixedPythonTestRunner, LocalToolError, WorkspaceReader, WorkspaceWriter,
     create_local_tool_broker,
 )
 
@@ -15,6 +16,7 @@ class LocalToolTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         (self.root / "tests").mkdir()
+        (self.root / "src").mkdir()
         (self.root / "tests" / "test_sample.py").write_text(
             "import unittest\nclass Sample(unittest.TestCase):\n"
             " def test_ok(self): self.assertEqual(2 + 2, 4)\n", encoding="utf-8"
@@ -32,7 +34,7 @@ class LocalToolTests(unittest.TestCase):
 
     def test_workspace_list_returns_sorted_metadata(self):
         result = WorkspaceReader(self.root).list(".")
-        self.assertEqual([item["name"] for item in result], ["notes.txt", "tests"])
+        self.assertEqual([item["name"] for item in result], ["notes.txt", "src", "tests"])
 
     def test_absolute_and_escape_paths_are_rejected(self):
         reader = WorkspaceReader(self.root)
@@ -52,6 +54,72 @@ class LocalToolTests(unittest.TestCase):
         self.assertTrue(result["passed"], result["output"])
         self.assertFalse(result["timed_out"])
         self.assertEqual(result["returncode"], 0)
+
+
+    def test_writer_creates_and_updates_with_hash_precondition(self):
+        writer = WorkspaceWriter(self.root)
+        created = writer.write("src/new_module.py", "VALUE = 1\\n", create=True)
+        self.assertTrue(created["created"])
+        target = self.root / "src" / "new_module.py"
+        self.assertEqual(target.read_text(encoding="utf-8"), "VALUE = 1\\n")
+        old_hash = hashlib.sha256(target.read_bytes()).hexdigest()
+        updated = writer.write("src/new_module.py", "VALUE = 2\\n",
+                               expected_sha256=old_hash, create=False)
+        self.assertFalse(updated["created"])
+        self.assertEqual(target.read_text(encoding="utf-8"), "VALUE = 2\\n")
+
+    def test_writer_rejects_hash_mismatch_and_create_collision(self):
+        writer = WorkspaceWriter(self.root)
+        with self.assertRaises(LocalToolError):
+            writer.write("notes.txt", "changed", expected_sha256="0" * 64)
+        with self.assertRaises(LocalToolError):
+            writer.write("notes.txt", "new", create=True)
+        self.assertEqual((self.root / "notes.txt").read_text(encoding="utf-8"), "abcdef")
+
+    def test_writer_rejects_traversal_symlink_and_protected_paths(self):
+        writer = WorkspaceWriter(self.root)
+        with self.assertRaises(LocalToolError):
+            writer.write("../outside.py", "x", create=True)
+        with self.assertRaises(LocalToolError):
+            writer.write(".nick/state.py", "x", create=True)
+        with self.assertRaises(LocalToolError):
+            writer.write("settings/.env", "SECRET=x", create=True)
+        outside = self.root.parent / (self.root.name + "-external.py")
+        outside.write_text("SAFE = True", encoding="utf-8")
+        try:
+            (self.root / "link.py").symlink_to(outside)
+            with self.assertRaises(LocalToolError):
+                writer.write("link.py", "OVERWRITTEN = True", create=True)
+            with self.assertRaises(LocalToolError):
+                writer.write("link.py", "OVERWRITTEN = True",
+                             expected_sha256=hashlib.sha256(outside.read_bytes()).hexdigest())
+            self.assertEqual(outside.read_text(encoding="utf-8"), "SAFE = True")
+        finally:
+            outside.unlink(missing_ok=True)
+
+    def test_writer_rejects_binary_extension_and_oversized_content(self):
+        writer = WorkspaceWriter(self.root, max_write_bytes=4)
+        with self.assertRaises(LocalToolError):
+            writer.write("image.png", "data", create=True)
+        with self.assertRaises(LocalToolError):
+            writer.write("src/large.py", "12345", create=True)
+
+    def test_writer_requires_explicit_create_or_update_precondition(self):
+        writer = WorkspaceWriter(self.root)
+        with self.assertRaises(LocalToolError):
+            writer.write("src/new.py", "x")
+        with self.assertRaises(LocalToolError):
+            writer.write("notes.txt", "x", expected_sha256=None, create=False)
+
+    def test_broker_write_is_role_scoped(self):
+        broker = create_local_tool_broker(self.root)
+        result = broker.invoke(get_agent_profile("DEVELOPER"), "workspace.write",
+                               path="src/agent.py", content="PASS = True\\n", create=True)
+        self.assertTrue(result["created"])
+        with self.assertRaises(CapabilityDenied):
+            broker.invoke(get_agent_profile("QA"), "workspace.write",
+                          path="src/blocked.py", content="x", create=True)
+        self.assertEqual(broker.audit_events[-1].status, "denied")
 
     def test_broker_checks_profile_capabilities(self):
         broker = create_local_tool_broker(self.root)
