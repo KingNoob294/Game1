@@ -221,7 +221,8 @@ class WorkspaceDiffInspector:
             "LC_ALL": "C",
         }
         commands = (
-            ["git", "status", "--short", "--untracked-files=normal"],
+            ["git", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false",
+             "status", "--short", "--untracked-files=normal"],
             ["git", "diff", "--no-ext-diff", "--no-textconv", "--no-color",
              "--unified=3", "HEAD", "--"],
         )
