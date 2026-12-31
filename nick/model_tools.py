@@ -12,6 +12,7 @@ _TOOL_CAPABILITIES = {
     "workspace_write": "workspace.write",
     "workspace_diff": "workspace.diff",
     "run_godot_core_tests": "godot.test",
+    "validate_workspace_changes": "workspace.validate",
 }
 
 _DECLARATIONS = {
@@ -67,6 +68,17 @@ _DECLARATIONS = {
     "run_godot_core_tests": {
         "name": "run_godot_core_tests",
         "description": "Run only the fixed Godot core simulation test script res://tests/test_simulation.gd in headless mode.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "timeout_seconds": {"type": "INTEGER", "description": "Requested timeout, capped by the host."},
+            },
+            "required": [],
+        },
+    },
+    "validate_workspace_changes": {
+        "name": "validate_workspace_changes",
+        "description": "Validate changed workspace paths for protected locations, secret-like names, symlinks, merge conflicts, and host-configured task scope. Scope is host-owned and cannot be supplied by the model.",
         "parameters": {
             "type": "OBJECT",
             "properties": {
@@ -144,7 +156,7 @@ def execute_model_tool(
         if ("timeout_seconds" in arguments
                 and type(arguments["timeout_seconds"]) is not int):
             raise ValueError("timeout_seconds must be an integer")
-    elif name in {"run_python_tests", "run_godot_core_tests"}:
+    elif name in {"run_python_tests", "run_godot_core_tests", "validate_workspace_changes"}:
         allowed = {"timeout_seconds"}
         if set(arguments) - allowed:
             raise ValueError("invalid test-runner arguments")
