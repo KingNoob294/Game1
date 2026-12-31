@@ -11,6 +11,12 @@ class GeminiToolCallingTests(unittest.TestCase):
         qa = {item["name"] for item in tool_declarations_for_profile(get_agent_profile("QA"))}
         research = {item["name"] for item in tool_declarations_for_profile(get_agent_profile("RESEARCH"))}
         self.assertEqual(qa, {"workspace_read", "workspace_list", "run_python_tests"})
+        developer = {item["name"] for item in tool_declarations_for_profile(get_agent_profile("DEVELOPER"))}
+        art = {item["name"] for item in tool_declarations_for_profile(get_agent_profile("GAME_ART"))}
+        self.assertIn("workspace_write", developer)
+        self.assertIn("workspace_write", art)
+        self.assertNotIn("workspace_write", research)
+        self.assertNotIn("workspace_write", qa)
         self.assertEqual(research, {"workspace_read", "workspace_list"})
 
     def test_argument_validation_and_capability_check(self):
@@ -27,6 +33,30 @@ class GeminiToolCallingTests(unittest.TestCase):
         denied = AgentExecutionContext(get_agent_profile("RESEARCH"), store, Broker())
         with self.assertRaises(CapabilityDenied):
             execute_model_tool(denied, "run_python_tests", {})
+        self.assertEqual(len(calls), 1)
+
+
+    def test_workspace_write_arguments_are_validated_before_broker(self):
+        store = AgentRuntimeStore(":memory:")
+        calls = []
+        class Broker:
+            def invoke(self, profile, capability, **arguments):
+                calls.append((capability, arguments))
+                return {"created": arguments["create"]}
+        context = AgentExecutionContext(get_agent_profile("DEVELOPER"), store, Broker())
+        result = execute_model_tool(context, "workspace_write", {
+            "path": "src/new.py", "content": "VALUE = 1", "create": True,
+        })
+        self.assertEqual(result, {"created": True})
+        with self.assertRaises(ValueError):
+            execute_model_tool(context, "workspace_write", {
+                "path": "src/new.py", "content": "x", "create": False,
+            })
+        with self.assertRaises(ValueError):
+            execute_model_tool(context, "workspace_write", {
+                "path": "src/new.py", "content": "x", "create": True,
+                "expected_sha256": "0" * 64,
+            })
         self.assertEqual(len(calls), 1)
 
     def test_gemini_function_call_round_trip(self):
