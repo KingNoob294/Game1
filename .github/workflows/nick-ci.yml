@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  security-events: write
 
 jobs:
   runtime-tests:
@@ -21,6 +22,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: python
+          build-mode: none
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -42,3 +48,5 @@ jobs:
         run: godot --headless --path . --editor --quit
       - name: Run Godot core tests
         run: godot --headless --path . --script res://tests/test_simulation.gd
+      - name: Analyze Python security
+        uses: github/codeql-action/analyze@v3
