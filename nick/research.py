@@ -157,7 +157,7 @@ class GeminiGoogleSearchProvider:
         )
         data = self._transport(url, {
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-            "tools": [{"google_search": {}}],
+            "tools": [{"googleSearch": {}}],
             "generationConfig": {"temperature": 0.1, "maxOutputTokens": 4096},
         })
         try:
