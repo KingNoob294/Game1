@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from nick.agents import get_agent_profile
+from nick.agent_runtime import CapabilityDenied
 from nick.local_tools import (
     FixedPythonTestRunner, LocalToolError, WorkspaceReader,
     create_local_tool_broker,
@@ -56,7 +57,7 @@ class LocalToolTests(unittest.TestCase):
         broker = create_local_tool_broker(self.root)
         result = broker.invoke(get_agent_profile("QA"), "workspace.read", path="notes.txt")
         self.assertEqual(result["content"], "abcdef")
-        with self.assertRaises(Exception):
+        with self.assertRaises(CapabilityDenied):
             broker.invoke(get_agent_profile("RESEARCH"), "tests.run")
         self.assertEqual(broker.audit_events[-1].status, "denied")
 
