@@ -10,7 +10,7 @@ class GeminiToolCallingTests(unittest.TestCase):
     def test_declarations_are_filtered_by_agent_capability(self):
         qa = {item["name"] for item in tool_declarations_for_profile(get_agent_profile("QA"))}
         research = {item["name"] for item in tool_declarations_for_profile(get_agent_profile("RESEARCH"))}
-        self.assertEqual(qa, {"workspace_read", "workspace_list", "run_python_tests", "workspace_diff"})
+        self.assertEqual(qa, {"workspace_read", "workspace_list", "run_python_tests", "workspace_diff", "run_godot_core_tests"})
         developer = {item["name"] for item in tool_declarations_for_profile(get_agent_profile("DEVELOPER"))}
         art = {item["name"] for item in tool_declarations_for_profile(get_agent_profile("GAME_ART"))}
         self.assertIn("workspace_write", developer)
@@ -83,6 +83,34 @@ class GeminiToolCallingTests(unittest.TestCase):
             execute_model_tool(denied, "workspace_write", {
                 "path": "src/x.py", "content": "x", "create": True,
             })
+        self.assertEqual(len(calls), 1)
+
+
+    def test_godot_tool_is_qa_and_game_android_only_and_arguments_are_strict(self):
+        qa = {item["name"] for item in tool_declarations_for_profile(get_agent_profile("QA"))}
+        android = {item["name"] for item in tool_declarations_for_profile(get_agent_profile("GAME_ANDROID"))}
+        research = {item["name"] for item in tool_declarations_for_profile(get_agent_profile("RESEARCH"))}
+        self.assertIn("run_godot_core_tests", qa)
+        self.assertIn("run_godot_core_tests", android)
+        self.assertNotIn("run_godot_core_tests", research)
+
+        store = AgentRuntimeStore(":memory:")
+        calls = []
+        class Broker:
+            def invoke(self, profile, capability, **arguments):
+                calls.append((capability, arguments))
+                return {"passed": True}
+        context = AgentExecutionContext(get_agent_profile("QA"), store, Broker())
+        self.assertEqual(execute_model_tool(context, "run_godot_core_tests", {
+            "timeout_seconds": 30,
+        }), {"passed": True})
+        with self.assertRaises(ValueError):
+            execute_model_tool(context, "run_godot_core_tests", {"script": "res://other.gd"})
+        with self.assertRaises(ValueError):
+            execute_model_tool(context, "run_godot_core_tests", {"timeout_seconds": "30"})
+        denied = AgentExecutionContext(get_agent_profile("RESEARCH"), store, Broker())
+        with self.assertRaises(CapabilityDenied):
+            execute_model_tool(denied, "run_godot_core_tests", {})
         self.assertEqual(len(calls), 1)
 
     def test_gemini_function_call_round_trip(self):

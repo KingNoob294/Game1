@@ -3,11 +3,12 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from nick.agents import get_agent_profile
 from nick.agent_runtime import CapabilityDenied
 from nick.local_tools import (
-    FixedPythonTestRunner, LocalToolError, WorkspaceDiffInspector,
+    FixedGodotTestRunner, FixedPythonTestRunner, LocalToolError, WorkspaceDiffInspector,
     WorkspaceReader, WorkspaceWriter,
     create_local_tool_broker,
 )
@@ -19,6 +20,8 @@ class LocalToolTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         (self.root / "tests").mkdir()
         (self.root / "src").mkdir()
+        (self.root / "project.godot").write_text("[application]\\nconfig/name=\\\"NICK Test\\\"\\n", encoding="utf-8")
+        (self.root / "tests" / "test_simulation.gd").write_text("extends SceneTree\\nfunc _initialize(): quit(0)\\n", encoding="utf-8")
         (self.root / "tests" / "test_sample.py").write_text(
             "import unittest\nclass Sample(unittest.TestCase):\n"
             " def test_ok(self): self.assertEqual(2 + 2, 4)\n", encoding="utf-8"
@@ -36,7 +39,7 @@ class LocalToolTests(unittest.TestCase):
 
     def test_workspace_list_returns_sorted_metadata(self):
         result = WorkspaceReader(self.root).list(".")
-        self.assertEqual([item["name"] for item in result], ["notes.txt", "src", "tests"])
+        self.assertEqual([item["name"] for item in result], ["notes.txt", "project.godot", "src", "tests"])
 
     def test_absolute_and_escape_paths_are_rejected(self):
         reader = WorkspaceReader(self.root)
@@ -122,6 +125,52 @@ class LocalToolTests(unittest.TestCase):
             broker.invoke(get_agent_profile("QA"), "workspace.write",
                           path="src/blocked.py", content="x", create=True)
         self.assertEqual(broker.audit_events[-1].status, "denied")
+
+
+    def test_fixed_godot_runner_invokes_only_fixed_core_script(self):
+        with patch("nick.local_tools.shutil.which", return_value="/usr/bin/godot"), \
+             patch("nick.local_tools.subprocess.run") as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = b"PASS: Godot core simulation tests\n"
+            result = FixedGodotTestRunner(self.root).run(timeout_seconds=15)
+        self.assertTrue(result["passed"], result)
+        args = run.call_args.args[0]
+        self.assertEqual(args, [
+            "/usr/bin/godot", "--headless", "--path", str(self.root),
+            "--script", "res://tests/test_simulation.gd",
+        ])
+        self.assertFalse(run.call_args.kwargs["shell"])
+
+    def test_godot_runner_reports_missing_executable_and_bounds_output(self):
+        with patch("nick.local_tools.shutil.which", return_value=None):
+            missing = FixedGodotTestRunner(self.root).run()
+        self.assertFalse(missing["available"])
+        with patch("nick.local_tools.shutil.which", return_value="/usr/bin/godot"), \
+             patch("nick.local_tools.subprocess.run") as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = b"x" * 2_000
+            clipped = FixedGodotTestRunner(self.root, max_output_bytes=1_024).run()
+        self.assertTrue(clipped["truncated"])
+        self.assertEqual(clipped["bytes_returned"], 1_024)
+
+    def test_godot_runner_reports_timeout(self):
+        with patch("nick.local_tools.shutil.which", return_value="/usr/bin/godot"), \
+             patch("nick.local_tools.subprocess.run", side_effect=subprocess.TimeoutExpired(
+                 cmd="godot", timeout=1, output=b"partial")):
+            result = FixedGodotTestRunner(self.root).run(timeout_seconds=1)
+        self.assertTrue(result["timed_out"])
+        self.assertFalse(result["passed"])
+
+    def test_godot_test_capability_is_role_scoped(self):
+        with patch("nick.local_tools.shutil.which", return_value="/usr/bin/godot"), \
+             patch("nick.local_tools.subprocess.run") as run:
+            broker = create_local_tool_broker(self.root)
+            run.return_value.returncode = 0
+            run.return_value.stdout = b"PASS"
+            result = broker.invoke(get_agent_profile("QA"), "godot.test")
+        self.assertTrue(result["passed"])
+        with self.assertRaises(CapabilityDenied):
+            broker.invoke(get_agent_profile("RESEARCH"), "godot.test")
 
     def test_workspace_diff_is_bounded_read_only_and_reports_untracked(self):
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)

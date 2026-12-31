@@ -1,12 +1,13 @@
 """Bounded, host-owned local tools for NICK's capability broker.
 
-Only repository-contained reads and a fixed Python unit-test command are
-exposed. No arbitrary shell, write, delete, network, or user-supplied command.
+Only bounded workspace operations and fixed Python/Godot test commands are
+exposed. No arbitrary shell, delete, network, or user-supplied command.
 """
 from __future__ import annotations
 
 import hashlib
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -92,6 +93,59 @@ class FixedPythonTestRunner:
                     "returncode": None, "passed": False, "timed_out": True,
                     "output": raw[-30_000:]}
 
+
+class FixedGodotTestRunner:
+    """Run only the repository's fixed Godot core simulation test script."""
+
+    SCRIPT = "res://tests/test_simulation.gd"
+
+    def __init__(self, root: str | Path, executable: str = "godot",
+                 max_timeout_seconds: int = 180, max_output_bytes: int = 30_000):
+        self.root = Path(root).resolve(strict=True)
+        if not (self.root / "project.godot").is_file():
+            raise ValueError("workspace has no Godot project")
+        if not (self.root / "tests" / "test_simulation.gd").is_file():
+            raise ValueError("workspace has no fixed Godot core test script")
+        if not isinstance(executable, str) or not executable.strip():
+            raise ValueError("Godot executable must be non-empty text")
+        self.executable = shutil.which(executable)
+        self.max_timeout_seconds = max(1, min(int(max_timeout_seconds), 300))
+        self.max_output_bytes = max(1_024, min(int(max_output_bytes), 100_000))
+
+    def run(self, timeout_seconds: int = 120) -> dict:
+        if self.executable is None:
+            return {"available": False, "passed": False,
+                    "reason": "Godot executable was not found on PATH"}
+        timeout = max(1, min(int(timeout_seconds), self.max_timeout_seconds))
+        command = [self.executable, "--headless", "--path", str(self.root),
+                   "--script", self.SCRIPT]
+        clean_env = {"PATH": os.defpath, "HOME": str(self.root),
+                     "GODOT_SILENCE_ROOT_WARNING": "1"}
+        try:
+            completed = subprocess.run(
+                command, cwd=self.root, env=clean_env, text=False,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                timeout=timeout, check=False, shell=False, close_fds=True,
+            )
+            raw = completed.stdout or b""
+            clipped = len(raw) > self.max_output_bytes
+            output = raw[:self.max_output_bytes].decode("utf-8", errors="replace")
+            return {"available": True, "command": "godot --headless --path <workspace> "
+                    "--script res://tests/test_simulation.gd",
+                    "returncode": completed.returncode,
+                    "passed": completed.returncode == 0,
+                    "timed_out": False, "truncated": clipped,
+                    "bytes_returned": min(len(raw), self.max_output_bytes),
+                    "output": output}
+        except subprocess.TimeoutExpired as exc:
+            raw = exc.stdout or b""
+            if isinstance(raw, str):
+                raw = raw.encode("utf-8", errors="replace")
+            clipped = len(raw) > self.max_output_bytes
+            return {"available": True, "passed": False, "returncode": None,
+                    "timed_out": True, "truncated": clipped,
+                    "bytes_returned": min(len(raw), self.max_output_bytes),
+                    "output": raw[:self.max_output_bytes].decode("utf-8", errors="replace")}
 
 
 class WorkspaceWriter:
@@ -272,10 +326,12 @@ def create_local_tool_broker(root: str | Path):
     tests = FixedPythonTestRunner(root)
     writer = WorkspaceWriter(root)
     diff = WorkspaceDiffInspector(root)
+    godot_tests = FixedGodotTestRunner(root)
     return ToolBroker({
         "workspace.read": workspace.read,
         "workspace.list": workspace.list,
         "tests.run": tests.run,
         "workspace.write": writer.write,
         "workspace.diff": diff.inspect,
+        "godot.test": godot_tests.run,
     })
