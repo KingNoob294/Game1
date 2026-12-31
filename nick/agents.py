@@ -70,7 +70,7 @@ _PROFILES = (
     AgentProfile("QA", "تضمین کیفیت",
         "طراحی و اجرای مستقل آزمون‌ها و ثبت نقص‌های بازتولیدپذیر.",
         ("model.generate", "knowledge.read", "search.web", "search.github", "search.docs",
-         "tests.design", "tests.run", "defect.report", "workspace.propose",
+         "tests.design", "tests.run", "godot.test", "defect.report", "workspace.propose",
          "workspace.read", "workspace.list", "workspace.diff", "report.compose"),
         _COMMON_GUARDRAILS + ("qa.never_fabricate_or_suppress_results",)),
     AgentProfile("SECURITY", "امنیت",
