@@ -1,7 +1,9 @@
 import unittest
+from urllib.parse import parse_qs, urlsplit
+
 from nick.research import (
-    GeminiGoogleSearchProvider, ResearchEngine, ResearchError,
-    ResearchResult, ResearchSource,
+    GeminiGoogleSearchProvider, GitHubCodeSearchProvider, ResearchEngine,
+    ResearchError, ResearchResult, ResearchSource,
 )
 
 
@@ -63,13 +65,23 @@ class ResearchEngineTests(unittest.TestCase):
                 },
             }]}
 
-        provider = GeminiGoogleSearchProvider("test-key", "gemini-2.5-flash", transport)
+        provider = GeminiGoogleSearchProvider(
+            "test-key", "gemini-2.5-flash", transport, language="zh-CN"
+        )
         result = provider.search("test query")
         self.assertEqual(result.answer, "Grounded answer")
         self.assertEqual(result.sources[0].uri, "https://example.com/")
         self.assertEqual(result.search_queries, ("test query",))
         self.assertIn("googleSearch", captured["payload"]["tools"][0])
+        prompt = captured["payload"]["contents"][0]["parts"][0]["text"]
+        self.assertIn("Simplified Chinese", prompt)
+        self.assertIn("do not restrict results to Iran", prompt)
+        self.assertEqual(result.language, "zh-CN")
         self.assertNotIn("test-key", captured["url"])
+
+    def test_rejects_unsupported_research_language(self):
+        with self.assertRaises(ValueError):
+            GeminiGoogleSearchProvider("test-key", "model", language="de")
 
     def test_missing_grounding_metadata_is_not_fabricated(self):
         provider = GeminiGoogleSearchProvider(
@@ -81,6 +93,31 @@ class ResearchEngineTests(unittest.TestCase):
         result = provider.search("topic")
         self.assertEqual(result.sources, ())
         self.assertEqual(result.search_queries, ())
+
+    def test_github_code_search_is_limited_to_allowlisted_repositories(self):
+        calls = []
+
+        def transport(url):
+            calls.append(url)
+            return {"items": [{
+                "path": "src/example.py",
+                "html_url": "https://github.com/acme/project/blob/main/src/example.py",
+                "repository": {"full_name": "acme/project"},
+            }]}
+
+        provider = GitHubCodeSearchProvider(
+            "test-token", ("acme/project", "acme/other"), transport
+        )
+        result = provider.search("simulation kernel")
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(len(result.sources), 2)
+        self.assertEqual(result.sources[0].provider, "github_code_search")
+        self.assertIn("contents have not been retrieved", result.sources[0].snippet)
+        self.assertIn("repo:acme/project", parse_qs(urlsplit(calls[0]).query)["q"][0])
+
+    def test_github_code_search_requires_token(self):
+        with self.assertRaises(ResearchError):
+            GitHubCodeSearchProvider("", ("acme/project",))
 
 
 if __name__ == "__main__":
