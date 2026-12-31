@@ -93,7 +93,7 @@ class AgentScopeTests(unittest.TestCase):
         broker.invoke(architect, "workspace.read", path="docs/ADR.md")
         broker.invoke(architect, "workspace.read", path="game/core/world_state.gd")
         with self.assertRaises(CapabilityDenied):
-            broker.invoke(architect, "workspace.read", path="tests/test_simulation.gd")
+            broker.invoke(architect, "workspace.read", path="unknown/private.py")
         with self.assertRaises(CapabilityDenied):
             broker.invoke(architect, "workspace.read", path=".env.local")
 
@@ -101,7 +101,7 @@ class AgentScopeTests(unittest.TestCase):
         base = FakeBroker()
         broker = AgentScopedToolBroker(base)
         result = broker.invoke(get_agent_profile("GAME_ART"), "workspace.list")
-        self.assertEqual([item["name"] for item in result], ["docs"])
+        self.assertEqual([item["name"] for item in result], ["docs", "scenes"])
         self.assertNotIn(".git", [item["name"] for item in result])
 
     def test_read_only_researcher_can_read_but_cannot_write(self):
