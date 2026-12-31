@@ -22,6 +22,10 @@ class InvalidRunState(AgentRuntimeError):
     """Raised when a run attempts an invalid state transition."""
 
 
+class ToolBrokerUnavailable(AgentRuntimeError):
+    """Raised when an agent requests a tool without an injected broker."""
+
+
 class AgentRuntimeStore:
     """SQLite persistence for agent-private memory and execution records."""
 
@@ -148,10 +152,11 @@ def _require_text(value: str, field: str) -> None:
 
 @dataclass(frozen=True)
 class AgentExecutionContext:
-    """Agent identity, profile, and strictly namespaced memory access."""
+    """Agent identity, private memory, and optional host-owned tool broker."""
 
     profile: AgentProfile
     store: AgentRuntimeStore
+    tool_broker: object | None = None
 
     @property
     def agent_id(self) -> str:
@@ -163,6 +168,15 @@ class AgentExecutionContext:
             raise CapabilityDenied(
                 f"{self.agent_id} is not permitted to use {capability!r}."
             )
+
+    def call_tool(self, capability: str, **arguments) -> object:
+        self.require(capability)
+        if self.tool_broker is None:
+            raise ToolBrokerUnavailable("No host tool broker was injected.")
+        invoke = getattr(self.tool_broker, "invoke", None)
+        if not callable(invoke):
+            raise TypeError("tool_broker must provide invoke().")
+        return invoke(self.profile, capability, **arguments)
 
     def remember(self, key: str, value: str) -> None:
         self.store.remember(self.agent_id, key, value)
@@ -184,12 +198,13 @@ class AgentRunner:
         self.store = store
 
     def run(self, agent_id: str, task: str,
-            handler: Callable[[AgentExecutionContext, str], str]) -> tuple[str, str]:
+            handler: Callable[[AgentExecutionContext, str], str],
+            tool_broker: object | None = None) -> tuple[str, str]:
         profile = get_agent_profile(agent_id)
         if not callable(handler):
             raise TypeError("handler must be callable.")
         run_id = self.store.create_run(agent_id, task)
-        context = AgentExecutionContext(profile, self.store)
+        context = AgentExecutionContext(profile, self.store, tool_broker)
         self.store.start_run(run_id)
         try:
             output = handler(context, task)

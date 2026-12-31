@@ -4,7 +4,9 @@ from pathlib import Path
 
 from nick.agent_runtime import (
     AgentRunner, AgentRuntimeStore, CapabilityDenied, InvalidRunState,
+    ToolBrokerUnavailable,
 )
+from nick.tool_broker import ToolBroker
 
 
 class AgentRuntimeTests(unittest.TestCase):
@@ -54,6 +56,23 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertEqual(run["output"], output)
         self.assertIsNotNone(run["started_at"])
         self.assertIsNotNone(run["finished_at"])
+
+    def test_context_calls_only_injected_broker(self):
+        broker = ToolBroker({"search.web": lambda query: "found:" + query})
+        def handler(ctx, task):
+            return ctx.call_tool("search.web", query=task)
+        _, output = self.runner.run(
+            "RESEARCH", "global research", handler, tool_broker=broker
+        )
+        self.assertEqual(output, "found:global research")
+        self.assertEqual(broker.audit_events[-1].status, "completed")
+
+    def test_context_without_broker_fails_closed(self):
+        with self.assertRaises(ToolBrokerUnavailable):
+            self.runner.run(
+                "RESEARCH", "task",
+                lambda ctx, task: ctx.call_tool("search.web", query=task)
+            )
 
     def test_unknown_agent_is_rejected_before_run_creation(self):
         with self.assertRaises(KeyError):
