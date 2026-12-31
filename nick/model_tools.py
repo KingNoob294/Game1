@@ -9,6 +9,7 @@ _TOOL_CAPABILITIES = {
     "workspace_read": "workspace.read",
     "workspace_list": "workspace.list",
     "run_python_tests": "tests.run",
+    "workspace_write": "workspace.write",
 }
 
 _DECLARATIONS = {
@@ -34,6 +35,20 @@ _DECLARATIONS = {
                 "max_entries": {"type": "INTEGER", "description": "Maximum entries, capped by the host."},
             },
             "required": [],
+        },
+    },
+    "workspace_write": {
+        "name": "workspace_write",
+        "description": "Create or update a bounded UTF-8 text file. New files require create=true; updates require the current lowercase SHA-256 expected_sha256.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "path": {"type": "STRING", "description": "Relative allowed text-file path."},
+                "content": {"type": "STRING", "description": "Complete UTF-8 file content."},
+                "expected_sha256": {"type": "STRING", "description": "Required current SHA-256 for updates; omit for creates."},
+                "create": {"type": "BOOLEAN", "description": "Set true only to create a new file."},
+            },
+            "required": ["path", "content", "create"],
         },
     },
     "run_python_tests": {
@@ -84,6 +99,20 @@ def execute_model_tool(
             raise ValueError("path must be text")
         if "max_entries" in arguments and type(arguments["max_entries"]) is not int:
             raise ValueError("max_entries must be an integer")
+    elif name == "workspace_write":
+        allowed = {"path", "content", "expected_sha256", "create"}
+        if set(arguments) - allowed:
+            raise ValueError("invalid workspace_write arguments")
+        if not isinstance(arguments.get("path"), str) or not isinstance(arguments.get("content"), str):
+            raise ValueError("path and content must be text")
+        if type(arguments.get("create")) is not bool:
+            raise ValueError("create must be a boolean")
+        if "expected_sha256" in arguments and not isinstance(arguments["expected_sha256"], str):
+            raise ValueError("expected_sha256 must be text")
+        if arguments["create"] and "expected_sha256" in arguments:
+            raise ValueError("create must not include expected_sha256")
+        if not arguments["create"] and "expected_sha256" not in arguments:
+            raise ValueError("updates require expected_sha256")
     else:
         allowed = {"timeout_seconds"}
         if set(arguments) - allowed:
