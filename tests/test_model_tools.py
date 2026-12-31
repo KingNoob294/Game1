@@ -10,14 +10,14 @@ class GeminiToolCallingTests(unittest.TestCase):
     def test_declarations_are_filtered_by_agent_capability(self):
         qa = {item["name"] for item in tool_declarations_for_profile(get_agent_profile("QA"))}
         research = {item["name"] for item in tool_declarations_for_profile(get_agent_profile("RESEARCH"))}
-        self.assertEqual(qa, {"workspace_read", "workspace_list", "run_python_tests"})
+        self.assertEqual(qa, {"workspace_read", "workspace_list", "run_python_tests", "workspace_diff"})
         developer = {item["name"] for item in tool_declarations_for_profile(get_agent_profile("DEVELOPER"))}
         art = {item["name"] for item in tool_declarations_for_profile(get_agent_profile("GAME_ART"))}
         self.assertIn("workspace_write", developer)
         self.assertIn("workspace_write", art)
         self.assertNotIn("workspace_write", research)
         self.assertNotIn("workspace_write", qa)
-        self.assertEqual(research, {"workspace_read", "workspace_list"})
+        self.assertEqual(research, {"workspace_read", "workspace_list", "workspace_diff"})
 
     def test_argument_validation_and_capability_check(self):
         store = AgentRuntimeStore(":memory:")
@@ -56,6 +56,32 @@ class GeminiToolCallingTests(unittest.TestCase):
             execute_model_tool(context, "workspace_write", {
                 "path": "src/new.py", "content": "x", "create": True,
                 "expected_sha256": "0" * 64,
+            })
+        self.assertEqual(len(calls), 1)
+
+    def test_workspace_diff_arguments_and_capability_are_validated(self):
+        store = AgentRuntimeStore(":memory:")
+        calls = []
+
+        class Broker:
+            def invoke(self, profile, capability, **arguments):
+                calls.append((profile.agent_id, capability, arguments))
+                return {"available": True}
+
+        context = AgentExecutionContext(get_agent_profile("QA"), store, Broker())
+        self.assertEqual(
+            execute_model_tool(context, "workspace_diff", {"timeout_seconds": 5}),
+            {"available": True},
+        )
+        with self.assertRaises(ValueError):
+            execute_model_tool(context, "workspace_diff", {"unexpected": True})
+        with self.assertRaises(ValueError):
+            execute_model_tool(context, "workspace_diff", {"timeout_seconds": "5"})
+        denied = AgentExecutionContext(get_agent_profile("RESEARCH"), store, Broker())
+        # RESEARCH may inspect diffs but cannot write workspace files.
+        with self.assertRaises(CapabilityDenied):
+            execute_model_tool(denied, "workspace_write", {
+                "path": "src/x.py", "content": "x", "create": True,
             })
         self.assertEqual(len(calls), 1)
 
