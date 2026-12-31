@@ -5,6 +5,7 @@ exposed. No arbitrary shell, write, delete, network, or user-supplied command.
 """
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -67,11 +68,12 @@ class FixedPythonTestRunner:
     def run(self, timeout_seconds: int = 120) -> dict:
         timeout = max(1, min(int(timeout_seconds), self.max_timeout_seconds))
         command = [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"]
+        clean_env = {"PATH": os.defpath, "PYTHONIOENCODING": "utf-8"}
         try:
             completed = subprocess.run(
-                command, cwd=self.root, text=True, stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT, timeout=timeout, check=False,
-                shell=False, close_fds=True,
+                command, cwd=self.root, env=clean_env, text=True,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                timeout=timeout, check=False, shell=False, close_fds=True,
             )
             output = completed.stdout[-30_000:]
             return {"command": "python -m unittest discover -s tests -v",
