@@ -71,6 +71,8 @@ def _protected(path: str) -> bool:
 def _visible(path: str, scopes: tuple[str, ...]) -> bool:
     if _protected(path):
         return False
+    if path == ".":
+        return bool(scopes)
     if "*" in scopes or _within(path, scopes):
         return True
     # A parent directory must be listable to reach an allowed descendant.
