@@ -3,7 +3,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from .agent_runtime import AgentRuntimeStore
+from .agent_runtime import AgentRuntimeStore, PersistentAuditBroker
 from .agent_scopes import AgentScopedToolBroker
 from .config import Config
 from .connectors.github import GitHubError, GitHubReader
@@ -73,9 +73,10 @@ def main():
             part for part in (research_evidence, repository_evidence) if part
         )
         base_broker = create_local_tool_broker(root)
-        broker = AgentScopedToolBroker(base_broker)
+        store = AgentRuntimeStore(root / ".nick/agents.sqlite3")
+        broker = PersistentAuditBroker(AgentScopedToolBroker(base_broker), store)
         engine = TeamEngine(
-            AgentRuntimeStore(root / ".nick/agents.sqlite3"),
+            store,
             lambda agent_id: GeminiProvider(cfg.gemini_api_key, cfg.gemini_model),
             tool_broker=broker,
         )

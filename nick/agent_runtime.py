@@ -41,6 +41,15 @@ class AgentRuntimeStore:
                     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     PRIMARY KEY(agent_id, memory_key)
                 );
+                CREATE TABLE IF NOT EXISTS tool_audit(
+                    audit_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    agent_id TEXT NOT NULL,
+                    capability TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN
+                        ('started', 'completed', 'denied', 'unavailable', 'failed')),
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    finished_at TEXT
+                );
                 CREATE TABLE IF NOT EXISTS agent_runs(
                     run_id TEXT PRIMARY KEY,
                     agent_id TEXT NOT NULL,
@@ -129,6 +138,51 @@ class AgentRuntimeStore:
              "created_at", "started_at", "finished_at"), row
         ))
 
+    def begin_tool_audit(self, agent_id: str, capability: str) -> int:
+        _require_text(agent_id, "agent_id")
+        _require_text(capability, "capability")
+        with self._db() as db:
+            cursor = db.execute(
+                "INSERT INTO tool_audit(agent_id,capability,status) VALUES(?,?,'started')",
+                (agent_id, capability),
+            )
+            return int(cursor.lastrowid)
+
+    def finish_tool_audit(self, audit_id: int, status: str) -> None:
+        if type(audit_id) is not int or audit_id < 1:
+            raise ValueError("audit_id must be a positive integer")
+        if status not in {"completed", "denied", "unavailable", "failed"}:
+            raise ValueError("invalid terminal audit status")
+        with self._db() as db:
+            cursor = db.execute(
+                """UPDATE tool_audit SET status=?, finished_at=CURRENT_TIMESTAMP
+                   WHERE audit_id=? AND status='started'""",
+                (status, audit_id),
+            )
+            if cursor.rowcount != 1:
+                raise InvalidRunState("tool audit entry does not exist or is already finished")
+
+    def tool_audit_events(self, agent_id: str | None = None, limit: int = 100) -> list[dict]:
+        if agent_id is not None:
+            _require_text(agent_id, "agent_id")
+        if type(limit) is not int or limit < 1:
+            raise ValueError("limit must be a positive integer")
+        limit = min(limit, 1000)
+        query = (
+            "SELECT audit_id,agent_id,capability,status,created_at,finished_at "
+            "FROM tool_audit"
+        )
+        params: tuple = ()
+        if agent_id is not None:
+            query += " WHERE agent_id=?"
+            params = (agent_id,)
+        query += " ORDER BY audit_id DESC LIMIT ?"
+        params += (limit,)
+        with self._db() as db:
+            rows = db.execute(query, params).fetchall()
+        keys = ("audit_id", "agent_id", "capability", "status", "created_at", "finished_at")
+        return [dict(zip(keys, row)) for row in rows]
+
     def _transition(self, run_id: str, expected: str, target: str,
                     assignments: str, values: tuple = ()) -> None:
         _require_text(run_id, "run_id")
@@ -186,6 +240,34 @@ class AgentExecutionContext:
 
     def memories(self) -> list[tuple[str, str]]:
         return self.store.memories(self.agent_id)
+
+
+class PersistentAuditBroker:
+    """Persist tool lifecycle events without recording arguments or results."""
+
+    def __init__(self, broker: object, store: AgentRuntimeStore):
+        if not callable(getattr(broker, "invoke", None)):
+            raise TypeError("broker must provide invoke()")
+        self._broker = broker
+        self._store = store
+
+    def invoke(self, profile: AgentProfile, capability: str, **arguments):
+        audit_id = self._store.begin_tool_audit(profile.agent_id, capability)
+        try:
+            result = self._broker.invoke(profile, capability, **arguments)
+        except CapabilityDenied:
+            self._store.finish_tool_audit(audit_id, "denied")
+            raise
+        except Exception as exc:
+            status = "unavailable" if type(exc).__name__ == "ToolNotRegistered" else "failed"
+            self._store.finish_tool_audit(audit_id, status)
+            raise
+        self._store.finish_tool_audit(audit_id, "completed")
+        return result
+
+    @property
+    def audit_events(self):
+        return getattr(self._broker, "audit_events", ())
 
 
 class AgentRunner:
