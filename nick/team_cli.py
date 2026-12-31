@@ -65,7 +65,7 @@ def main():
         print(f"NICK team run failed: {exc}", file=sys.stderr)
         raise SystemExit(2) from None
     for item in result.results:
-        print("\\n" + "=" * 18 + " NICK " + item.agent_id + " " + "=" * 18)
+        print("\n" + "=" * 18 + " NICK " + item.agent_id + " " + "=" * 18)
         print(item.output)
 
 
