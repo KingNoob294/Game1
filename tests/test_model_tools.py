@@ -10,14 +10,14 @@ class GeminiToolCallingTests(unittest.TestCase):
     def test_declarations_are_filtered_by_agent_capability(self):
         qa = {item["name"] for item in tool_declarations_for_profile(get_agent_profile("QA"))}
         research = {item["name"] for item in tool_declarations_for_profile(get_agent_profile("RESEARCH"))}
-        self.assertEqual(qa, {"workspace_read", "workspace_list", "run_python_tests", "workspace_diff", "run_godot_core_tests"})
+        self.assertEqual(qa, {"workspace_read", "workspace_list", "run_python_tests", "workspace_diff", "run_godot_core_tests", "validate_workspace_changes"})
         developer = {item["name"] for item in tool_declarations_for_profile(get_agent_profile("DEVELOPER"))}
         art = {item["name"] for item in tool_declarations_for_profile(get_agent_profile("GAME_ART"))}
         self.assertIn("workspace_write", developer)
         self.assertIn("workspace_write", art)
         self.assertNotIn("workspace_write", research)
         self.assertNotIn("workspace_write", qa)
-        self.assertEqual(research, {"workspace_read", "workspace_list", "workspace_diff"})
+        self.assertEqual(research, {"workspace_read", "workspace_list", "workspace_diff", "validate_workspace_changes"})
 
     def test_argument_validation_and_capability_check(self):
         store = AgentRuntimeStore(":memory:")
@@ -111,6 +111,30 @@ class GeminiToolCallingTests(unittest.TestCase):
         denied = AgentExecutionContext(get_agent_profile("RESEARCH"), store, Broker())
         with self.assertRaises(CapabilityDenied):
             execute_model_tool(denied, "run_godot_core_tests", {})
+        self.assertEqual(len(calls), 1)
+
+
+    def test_workspace_validation_tool_is_role_scoped_and_strict(self):
+        for role in ("CORE", "RESEARCH", "ARCHITECT", "DEVELOPER",
+                     "GAME_ANDROID", "GAME_ART", "QA", "SECURITY"):
+            names = {item["name"] for item in tool_declarations_for_profile(get_agent_profile(role))}
+            self.assertIn("validate_workspace_changes", names)
+
+        store = AgentRuntimeStore(":memory:")
+        calls = []
+
+        class Broker:
+            def invoke(self, profile, capability, **arguments):
+                calls.append((capability, arguments))
+                return {"passed": True, "scope_status": "not_configured"}
+
+        context = AgentExecutionContext(get_agent_profile("QA"), store, Broker())
+        result = execute_model_tool(context, "validate_workspace_changes", {"timeout_seconds": 5})
+        self.assertTrue(result["passed"])
+        with self.assertRaises(ValueError):
+            execute_model_tool(context, "validate_workspace_changes", {"allowed_paths": ["src/"]})
+        with self.assertRaises(ValueError):
+            execute_model_tool(context, "validate_workspace_changes", {"timeout_seconds": "5"})
         self.assertEqual(len(calls), 1)
 
     def test_gemini_function_call_round_trip(self):
