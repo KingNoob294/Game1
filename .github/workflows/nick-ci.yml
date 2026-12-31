@@ -1,4 +1,4 @@
-name: NICK Runtime CI
+name: NICK and Godot Core CI
 
 on:
   push:
@@ -6,6 +6,7 @@ on:
       - main
       - "infra/**"
       - "nick/**"
+      - "game/**"
   pull_request:
     branches:
       - main
@@ -24,9 +25,20 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Compile source
+      - name: Compile Python source
         run: python -m compileall -q nick tests
-      - name: Run unit tests
+      - name: Run Python unit tests
         run: python -m unittest discover -s tests -v
       - name: Verify package metadata
         run: python -c "import tomllib; tomllib.load(open('pyproject.toml', 'rb'))"
+      - name: Install Godot 4.4.1
+        run: |
+          wget -q https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -O /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          chmod +x /tmp/godot/Godot_v4.4.1-stable_linux.x86_64
+          ln -s /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 /tmp/godot/godot
+          echo "/tmp/godot" >> "$GITHUB_PATH"
+      - name: Import Godot project headlessly
+        run: godot --headless --path . --editor --quit
+      - name: Run Godot core tests
+        run: godot --headless --path . --script res://tests/test_simulation.gd

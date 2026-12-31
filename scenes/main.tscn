@@ -1,0 +1,30 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scenes/main.gd" id="1_main"]
+
+[node name="Main" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_main")
+
+[node name="Title" type="Label" parent="."]
+layout_mode = 0
+offset_left = 32.0
+offset_top = 28.0
+offset_right = 900.0
+offset_bottom = 90.0
+theme_override_font_sizes/font_size = 32
+text = "کلید توسعه"
+
+[node name="Status" type="Label" parent="."]
+layout_mode = 0
+offset_left = 36.0
+offset_top = 112.0
+offset_right = 1100.0
+offset_bottom = 190.0
+theme_override_font_sizes/font_size = 18
+text = "هسته اولیه پروژه آماده است."
