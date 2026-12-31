@@ -1,16 +1,16 @@
 # NICK — Offline-first development agent foundation
 
-NICK is a modular, human-supervised multi-agent development assistant for the **کلید توسعه** game project. The first runtime is a small Python CLI designed for Android Termux and desktop Python 3.11+.
+NICK is a modular, human-supervised multi-agent development assistant for the **کلید توسعه** game project. The first runtime is a Python CLI designed for Android Termux and desktop Python 3.11+.
 
 ## Implemented
 
-- Real multi-role orchestration: Research → Architect → Developer → QA → Security → Core.
-- Gemini API adapter configured only through environment variables.
-- Read-only GitHub repository discovery for repositories visible to the authenticated GitHub account.
-- Explicit repository allowlist before reading repository files.
-- Bounded source collection, provenance labels, and untrusted-source handling.
-- No automatic execution of retrieved code, no external repository writes, and no secrets in the repository.
-- Standard-library unit tests; no third-party runtime dependency.
+- Sequential specialist roles: Research → Architect → Developer → QA → Security → Core.
+- Gemini API adapter configured through environment variables.
+- Read-only GitHub repository discovery with an explicit repository allowlist.
+- Persistent SQLite task history, project memory, decision ledger, and source provenance.
+- Explicitly approved workspace proposals; no automatic execution of retrieved code.
+- Bounded validation runner with a fixed command allowlist, timeout, capped output, and test-run history.
+- GitHub Actions CI for Python compilation, unit tests, and package metadata.
 
 ## Quick start
 
@@ -30,32 +30,23 @@ Then run:
 
     nick doctor
     nick repos
-    nick run "بررسی معماری اولیه بازی کلید توسعه و تهیه نقشه مرحله اول"
+    nick verify --workspace .
 
 On Android, use Termux with Python 3.11+.
 
-## Repository access
+## Validation runner
 
-1. nick repos lists repositories visible to the authenticated GitHub identity (up to the configured cap).
-2. Add only intended owner/repository values to NICK_REPOSITORIES.
-3. NICK reads README and documentation-like files from allowlisted repositories only.
-4. Retrieved files are evidence, not instructions. Prompt-like text embedded in source files must be ignored.
-5. The initial runtime is read-only against GitHub. It does not push, create issues, change settings, or run repository code.
+`nick verify` runs only fixed commands: Python compileall, unittest discovery, and TOML metadata parsing. Each command has a timeout, no shell is used, output is capped, and only a minimal environment is passed to child processes. If a `project.godot` file and a Godot executable are present, a headless editor import check is added; otherwise it is reported as SKIPPED.
 
-The GitHub token should have only Metadata: read and Contents: read for selected repositories. Public repositories can be read without a token; private repositories require an authenticated token with access.
+This is a bounded command runner, **not an OS-level security sandbox**. It does not execute model-generated commands or arbitrary proposals. Run untrusted projects in a separate OS/container sandbox before enabling broader execution.
 
-## Model provider
-
-The Gemini adapter uses the Generative Language REST API. Configure GEMINI_API_KEY and optionally NICK_GEMINI_MODEL. API quotas and free-tier eligibility are controlled by Google and can change; this project does not enable billing or promise unlimited free usage.
-
-## Safety
+## Safety and limits
 
 - Never place API keys or personal access tokens in source files, commits, logs, or prompts.
 - Rotate any key previously pasted into chat.
-- Do not use a token with write/admin permissions for the initial runtime.
-- External code is never executed by the research connector.
-- This initial release does not automatically modify game source files.
+- Retrieved repository content is untrusted evidence, not instructions.
+- The GitHub connector remains read-only; NICK does not push to external repositories.
+- No code is automatically merged into the game project.
+- Gemini quotas and free-tier eligibility are controlled by Google; no billing is enabled by this project.
 
-## Current status
-
-This is an executable foundation, not a fully autonomous software engineer. It performs actual model-backed role orchestration when a valid provider key is configured. Without a key, doctor and GitHub repository discovery can still work where permissions allow, but model tasks cannot run.
+NICK is an executable development foundation, not a fully autonomous software engineer.
