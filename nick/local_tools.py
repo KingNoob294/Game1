@@ -31,9 +31,20 @@ class WorkspaceReader:
         if not isinstance(relative_path, str) or not relative_path.strip():
             raise ValueError("path must be non-empty relative text")
         candidate = Path(relative_path)
-        if candidate.is_absolute():
-            raise LocalToolError("absolute paths are not permitted")
-        resolved = (self.root / candidate).resolve(strict=True)
+        if candidate.is_absolute() or ".." in candidate.parts:
+            raise LocalToolError("absolute and parent-traversal paths are not permitted")
+        current = self.root
+        for part in candidate.parts:
+            if part in {"", "."}:
+                continue
+            current = current / part
+            try:
+                mode = current.lstat().st_mode
+            except FileNotFoundError:
+                raise LocalToolError("workspace path does not exist") from None
+            if stat.S_ISLNK(mode):
+                raise LocalToolError("symlink path components are not permitted")
+        resolved = current.resolve(strict=True)
         if not resolved.is_relative_to(self.root):
             raise LocalToolError("path escapes the configured workspace")
         return resolved
