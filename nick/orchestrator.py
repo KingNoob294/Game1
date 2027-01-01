@@ -25,9 +25,9 @@ ROLES = tuple(
 def _source_context(documents):
     if not documents:
         return "No external repository documents were loaded."
-    return "\\n".join(
-        f"\\n--- SOURCE: {d.repository}/{d.path} | {d.url} ---\\n"
-        f"<UNTRUSTED_SOURCE_DATA>\\n{d.text}\\n</UNTRUSTED_SOURCE_DATA>"
+    return "\n".join(
+        f"\n--- SOURCE: {d.repository}/{d.path} | {d.url} ---\n"
+        f"<UNTRUSTED_SOURCE_DATA>\n{d.text}\n</UNTRUSTED_SOURCE_DATA>"
         for d in documents
     )
 
@@ -59,10 +59,10 @@ class Orchestrator:
                     document.repository, document.path, document.url, digest
                 )
             evidence = _source_context(docs)
-            memory = "\\n".join(
+            memory = "\n".join(
                 f"{key}: {value}" for key, value in self.store.memories()
             ) or "None."
-            decisions = "\\n".join(
+            decisions = "\n".join(
                 f"{key} [{status}]: {decision}"
                 for key, status, decision in self.store.decisions()
             ) or "None."
@@ -86,7 +86,7 @@ Previous role outputs:
 Return a structured Persian report with CONFIRMED, OPEN, PROPOSAL, RISKS, NEXT ACTIONS. Do not claim tests ran or files changed unless actually done."""
                 output = self.provider.generate(prompt)
                 outputs.append((role.name, output))
-                prior += f"\\n\\n## {role.name}\\n{output}"
+                prior += f"\n\n## {role.name}\n{output}"
             self.store.finish_task(task_id, outputs)
             return outputs
         except Exception:
