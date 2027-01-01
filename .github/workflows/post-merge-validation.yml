@@ -1,0 +1,84 @@
+name: NICK Post-Merge Validation
+
+on:
+  workflow_run:
+    workflows:
+      - NICK and Godot Core CI
+    types:
+      - completed
+
+permissions:
+  contents: read
+  pull-requests: read
+  security-events: write
+
+jobs:
+  validate-merged-commit:
+    if: >-
+      ${{ github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.event == 'pull_request' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve merged pull request commit
+        id: merged-pr
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const prs = context.payload.workflow_run.pull_requests || [];
+            if (prs.length !== 1 || !prs[0].number) {
+              core.setFailed('Expected exactly one associated pull request; refusing ambiguous validation.');
+              return;
+            }
+            const { data: pr } = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: prs[0].number,
+            });
+            if (pr.base.ref !== 'main' || pr.merged !== true || !pr.merge_commit_sha) {
+              core.setFailed('Associated pull request is not merged into main; no post-merge validation target.');
+              return;
+            }
+            core.setOutput('merge_sha', pr.merge_commit_sha);
+            core.info(`Validating merged commit ${pr.merge_commit_sha}`);
+
+      - name: Checkout exact merge commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.merged-pr.outputs.merge_sha }}
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: python
+          build-mode: none
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Compile Python source
+        run: python -m compileall -q nick tests
+
+      - name: Run Python unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Verify package metadata
+        run: python -c "import tomllib; tomllib.load(open('pyproject.toml', 'rb'))"
+
+      - name: Install Godot 4.4.1
+        run: |
+          wget -q https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -O /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          chmod +x /tmp/godot/Godot_v4.4.1-stable_linux.x86_64
+          ln -s /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 /tmp/godot/godot
+          echo "/tmp/godot" >> "$GITHUB_PATH"
+
+      - name: Import Godot project headlessly
+        run: godot --headless --path . --editor --quit
+
+      - name: Run Godot core tests
+        run: godot --headless --path . --script res://tests/test_simulation.gd
+
+      - name: Analyze Python security
+        uses: github/codeql-action/analyze@v3
