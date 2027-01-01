@@ -78,7 +78,7 @@ def main():
         broker = PersistentAuditBroker(AgentScopedToolBroker(base_broker), store)
         engine = TeamEngine(
             store,
-            lambda agent_id: GeminiProvider(cfg.gemini_api_key, cfg.gemini_model),
+            lambda agent_id: GeminiProvider(\n                cfg.gemini_api_key, cfg.gemini_model,\n                request_timeout_seconds=cfg.model_request_timeout_seconds,\n                generation_timeout_seconds=cfg.model_generation_timeout_seconds,\n            ),
             tool_broker=broker,
             process_runner=ParentToolProcessRunner(),
         )
