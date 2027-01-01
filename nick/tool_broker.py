@@ -1,14 +1,16 @@
 """Capability-enforced dispatch for trusted NICK tools.
 
-Handlers are registered by the host, never by model output. This is an
-in-process authorization boundary and audit layer, not an OS sandbox.
+Handlers are registered by the host, never by model output. Authorization is
+checked against the canonical registry, not caller-supplied profile metadata.
+This is an in-process authorization boundary and audit layer, not an OS sandbox.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Callable, Mapping
 
-from .agents import AgentProfile
+from .agents import AGENT_PROFILES, AgentProfile
+from .agent_runtime import CapabilityDenied
 
 
 class ToolBrokerError(RuntimeError):
@@ -27,7 +29,7 @@ class ToolAuditEvent:
 
 
 class ToolBroker:
-    """Dispatch only host-registered handlers after profile authorization."""
+    """Dispatch only host-registered handlers after canonical authorization."""
 
     def __init__(self, handlers: Mapping[str, Callable[..., object]] | None = None):
         self._handlers: dict[str, Callable[..., object]] = {}
@@ -46,25 +48,31 @@ class ToolBroker:
 
     def invoke(self, profile: AgentProfile, capability: str, **arguments) -> object:
         if not isinstance(profile, AgentProfile):
-            raise TypeError("profile must be a registered AgentProfile.")
+            raise TypeError("profile must be an AgentProfile.")
         if not isinstance(capability, str) or not capability.strip():
             raise ValueError("capability must be non-empty text.")
-        if capability not in profile.capabilities:
+
+        canonical = AGENT_PROFILES.get(profile.agent_id)
+        if canonical is None or profile != canonical:
             self._audit.append(ToolAuditEvent(profile.agent_id, capability, "denied"))
-            from .agent_runtime import CapabilityDenied
+            raise CapabilityDenied("Agent profile is not the canonical registered profile.")
+
+        if capability not in canonical.capabilities:
+            self._audit.append(ToolAuditEvent(canonical.agent_id, capability, "denied"))
             raise CapabilityDenied(
-                f"{profile.agent_id} is not permitted to use {capability!r}."
+                f"{canonical.agent_id} is not permitted to use {capability!r}."
             )
+
         handler = self._handlers.get(capability)
         if handler is None:
-            self._audit.append(ToolAuditEvent(profile.agent_id, capability, "unavailable"))
+            self._audit.append(ToolAuditEvent(canonical.agent_id, capability, "unavailable"))
             raise ToolNotRegistered(f"No host tool is registered for {capability!r}.")
         try:
             result = handler(**arguments)
         except Exception:
-            self._audit.append(ToolAuditEvent(profile.agent_id, capability, "failed"))
+            self._audit.append(ToolAuditEvent(canonical.agent_id, capability, "failed"))
             raise
-        self._audit.append(ToolAuditEvent(profile.agent_id, capability, "completed"))
+        self._audit.append(ToolAuditEvent(canonical.agent_id, capability, "completed"))
         return result
 
     @property
