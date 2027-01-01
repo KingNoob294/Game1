@@ -14,6 +14,7 @@ nick = "nick.cli:main"
 nick-team = "nick.team_cli:main"
 nick-monitor = "nick.monitor_cli:main"
 nick-ops = "nick.ops_cli:main"
+nick-web = "nick.web_service:main"
 
 [tool.setuptools.packages.find]
 include = ["nick*"]
