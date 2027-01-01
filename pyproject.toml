@@ -12,6 +12,7 @@ dependencies = []
 [project.scripts]
 nick = "nick.cli:main"
 nick-team = "nick.team_cli:main"
+nick-monitor = "nick.monitor_cli:main"
 
 [tool.setuptools.packages.find]
 include = ["nick*"]
