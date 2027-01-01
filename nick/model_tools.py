@@ -1,7 +1,7 @@
 """Allowlisted Gemini function declarations and strict argument validation."""
 from __future__ import annotations
 
-from .agents import AgentProfile
+from .agents import AGENT_PROFILES, AgentProfile
 from .agent_runtime import AgentExecutionContext
 
 
@@ -101,12 +101,41 @@ _DECLARATIONS = {
 }
 
 
+def validate_tool_registry() -> None:
+    """Fail closed if declarations, dispatch mappings, and role grants drift."""
+    declaration_names = set(_DECLARATIONS)
+    capability_names = set(_TOOL_CAPABILITIES)
+    if declaration_names != capability_names:
+        raise ValueError("Model tool declarations and capability mappings differ.")
+
+    granted_capabilities = {
+        capability
+        for profile in AGENT_PROFILES.values()
+        for capability in profile.capabilities
+    }
+    for name, declaration in _DECLARATIONS.items():
+        if declaration.get("name") != name:
+            raise ValueError(f"Model tool declaration name mismatch: {name}")
+        capability = _TOOL_CAPABILITIES[name]
+        if capability not in granted_capabilities:
+            raise ValueError(f"Tool capability is not granted to any registered role: {capability}")
+        parameters = declaration.get("parameters")
+        if not isinstance(parameters, dict) or parameters.get("type") != "OBJECT":
+            raise ValueError(f"Invalid parameter schema for model tool: {name}")
+
+
 def tool_declarations_for_profile(profile: AgentProfile) -> tuple[dict, ...]:
-    """Return only declarations whose capabilities are granted to this profile."""
+    """Return declarations only for an exact canonical role profile."""
+    if not isinstance(profile, AgentProfile):
+        raise TypeError("profile must be an AgentProfile.")
+    canonical = AGENT_PROFILES.get(profile.agent_id)
+    if canonical is None or profile != canonical:
+        raise ValueError("profile must match a canonical registered agent profile.")
+    validate_tool_registry()
     return tuple(
         _DECLARATIONS[name]
         for name, capability in _TOOL_CAPABILITIES.items()
-        if capability in profile.capabilities
+        if capability in canonical.capabilities
     )
 
 
@@ -116,6 +145,7 @@ def execute_model_tool(
     """Validate model arguments, then dispatch through the host-owned broker."""
     if not isinstance(arguments, dict):
         raise ValueError("tool arguments must be an object")
+    validate_tool_registry()
     capability = _TOOL_CAPABILITIES.get(name)
     if capability is None:
         raise ValueError("unknown tool")
