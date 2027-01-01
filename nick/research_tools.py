@@ -1,7 +1,7 @@
 """Host-owned, role-gated research handlers for the NICK team runtime."""
 from __future__ import annotations
 
-from dataclasses import asdict, is_dataclass
+from dataclasses import asdict
 
 from .research import (
     GeminiGoogleSearchProvider, GitHubCodeSearchProvider, ResearchEngine,
