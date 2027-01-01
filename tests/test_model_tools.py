@@ -10,14 +10,14 @@ class GeminiToolCallingTests(unittest.TestCase):
     def test_declarations_are_filtered_by_agent_capability(self):
         qa = {item["name"] for item in tool_declarations_for_profile(get_agent_profile("QA"))}
         research = {item["name"] for item in tool_declarations_for_profile(get_agent_profile("RESEARCH"))}
-        self.assertEqual(qa, {"workspace_read", "workspace_list", "run_python_tests", "workspace_diff", "run_godot_core_tests", "validate_workspace_changes"})
+        self.assertEqual(qa, {"workspace_read", "workspace_list", "run_python_tests", "workspace_diff", "run_godot_core_tests", "validate_workspace_changes", "search_web", "search_github", "search_docs"})
         developer = {item["name"] for item in tool_declarations_for_profile(get_agent_profile("DEVELOPER"))}
         art = {item["name"] for item in tool_declarations_for_profile(get_agent_profile("GAME_ART"))}
         self.assertIn("workspace_write", developer)
         self.assertIn("workspace_write", art)
         self.assertNotIn("workspace_write", research)
         self.assertNotIn("workspace_write", qa)
-        self.assertEqual(research, {"workspace_read", "workspace_list", "workspace_diff", "validate_workspace_changes"})
+        self.assertEqual(research, {"workspace_read", "workspace_list", "workspace_diff", "validate_workspace_changes", "search_web", "search_github", "search_docs"})
 
     def test_argument_validation_and_capability_check(self):
         store = AgentRuntimeStore(":memory:")
