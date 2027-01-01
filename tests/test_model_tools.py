@@ -139,7 +139,7 @@ class GeminiToolCallingTests(unittest.TestCase):
 
     def test_gemini_function_call_round_trip(self):
         requests = []
-        def transport(payload):
+        def transport(payload, **kwargs):
             requests.append(payload)
             if len(requests) == 1:
                 return {"candidates": [{"content": {"role": "model", "parts": [
@@ -160,7 +160,7 @@ class GeminiToolCallingTests(unittest.TestCase):
 
     def test_undeclared_function_call_is_rejected(self):
         provider = GeminiProvider("test-key", "gemini-test")
-        provider._request = lambda payload: {"candidates": [{"content": {"parts": [
+        provider._request = lambda payload, **kwargs: {"candidates": [{"content": {"parts": [
             {"functionCall": {"name": "delete_everything", "args": {}}}
         ]}}]}
         with self.assertRaises(ProviderError):
@@ -168,7 +168,7 @@ class GeminiToolCallingTests(unittest.TestCase):
 
     def test_tool_call_batch_limit_is_checked_before_execution(self):
         provider = GeminiProvider("test-key", "gemini-test")
-        provider._request = lambda payload: {"candidates": [{"content": {"role": "model", "parts": [
+        provider._request = lambda payload, **kwargs: {"candidates": [{"content": {"role": "model", "parts": [
             {"functionCall": {"name": "workspace_list", "args": {}}},
             {"functionCall": {"name": "workspace_list", "args": {}}},
         ]}}]}
@@ -182,7 +182,7 @@ class GeminiToolCallingTests(unittest.TestCase):
 
     def test_malformed_tool_batch_is_rejected_before_dispatch(self):
         provider = GeminiProvider("test-key", "gemini-test")
-        provider._request = lambda payload: {"candidates": [{"content": {"role": "model", "parts": [
+        provider._request = lambda payload, **kwargs: {"candidates": [{"content": {"role": "model", "parts": [
             {"functionCall": {"name": "workspace_list", "args": {}}},
             {"functionCall": {"name": "unregistered", "args": {}}},
         ]}}]}
@@ -196,7 +196,7 @@ class GeminiToolCallingTests(unittest.TestCase):
 
     def test_round_limit_is_enforced(self):
         provider = GeminiProvider("test-key", "gemini-test")
-        provider._request = lambda payload: {"candidates": [{"content": {"role": "model", "parts": [
+        provider._request = lambda payload, **kwargs: {"candidates": [{"content": {"role": "model", "parts": [
             {"functionCall": {"name": "workspace_list", "args": {}}}
         ]}}]}
         with self.assertRaises(ProviderError):

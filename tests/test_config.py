@@ -12,6 +12,8 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(cfg.max_repositories, 20)
         self.assertLessEqual(cfg.max_file_chars, 30000)
         self.assertEqual(cfg.max_total_chars, 120000)
+        self.assertEqual(cfg.model_request_timeout_seconds, 90)
+        self.assertEqual(cfg.model_generation_timeout_seconds, 240)
 
     def test_repository_allowlist_parses_and_caps(self):
         with patch.dict(os.environ, {"NICK_REPOSITORIES": "a/b, c/d,invalid"}, clear=True):
@@ -29,6 +31,16 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(cfg.max_files_per_repository, 30)
         self.assertEqual(cfg.max_file_chars, 30000)
         self.assertEqual(cfg.max_total_chars, 300000)
+
+
+    def test_model_timeouts_are_bounded(self):
+        with patch.dict(os.environ, {
+            "NICK_MODEL_REQUEST_TIMEOUT_SECONDS": "999",
+            "NICK_MODEL_GENERATION_TIMEOUT_SECONDS": "-2",
+        }, clear=True):
+            cfg = Config.from_env()
+        self.assertEqual(cfg.model_request_timeout_seconds, 180)
+        self.assertEqual(cfg.model_generation_timeout_seconds, 240)
 
 
 if __name__ == "__main__":
