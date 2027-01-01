@@ -3,8 +3,6 @@ import threading
 import time
 import unittest
 
-from nick.agent_runtime import CapabilityDenied
-from nick.agents import get_agent_profile
 from nick.process_tool_bridge import (
     ParentToolProcessRunner,
     ProcessToolCallRejected,
@@ -16,7 +14,6 @@ from nick.tool_broker import ToolBroker
 class ParentOnlyBroker:
     def __init__(self):
         self.calls = []
-        # This deliberately cannot be pickled. It must remain in the parent.
         self.lock = threading.Lock()
 
     def invoke(self, profile, capability, **arguments):
@@ -45,6 +42,16 @@ def denied_worker(payload, tools):
 def repeated_worker(payload, tools):
     tools.invoke("tests.run")
     tools.invoke("tests.run")
+    return {"unexpected": True}
+
+
+def model_worker(payload, tools):
+    return {"answer": tools.generate(payload["prompt"])}
+
+
+def repeated_model_worker(payload, tools):
+    tools.generate("one")
+    tools.generate("two")
     return {"unexpected": True}
 
 
@@ -82,6 +89,30 @@ class ParentToolProcessRunnerTests(unittest.TestCase):
         with self.assertRaises(ProcessToolProtocolError):
             runner.run("QA", {}, repeated_worker, broker)
         self.assertEqual(len(broker.calls), 1)
+
+    def test_model_rpc_executes_handler_in_parent_without_broker_transfer(self):
+        broker = ParentOnlyBroker()
+        observed = []
+
+        def model_handler(prompt):
+            observed.append((prompt, os.getpid()))
+            return "parent-response:" + prompt
+
+        result = ParentToolProcessRunner().run(
+            "QA", {"prompt": "inspect"}, model_worker, broker,
+            model_handler=model_handler,
+        )
+        self.assertEqual(result["answer"], "parent-response:inspect")
+        self.assertEqual(observed, [("inspect", os.getpid())])
+        self.assertEqual(broker.calls, [])
+
+    def test_model_call_limit_is_enforced(self):
+        runner = ParentToolProcessRunner(max_model_calls=1)
+        with self.assertRaises(ProcessToolProtocolError):
+            runner.run(
+                "QA", {}, repeated_model_worker, None,
+                model_handler=lambda prompt: "answer",
+            )
 
     def test_unknown_agent_identity_is_rejected_before_worker_start(self):
         with self.assertRaises(KeyError):
