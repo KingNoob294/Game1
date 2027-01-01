@@ -10,6 +10,7 @@ from .connectors.github import GitHubError, GitHubReader
 from .local_tools import create_local_tool_broker
 from .orchestrator import _source_context
 from .providers.gemini import GeminiProvider, ProviderError
+from .process_tool_bridge import ParentToolProcessRunner
 from .research import (
     GeminiGoogleSearchProvider, GitHubCodeSearchProvider,
     ResearchEngine, ResearchError,
@@ -79,6 +80,7 @@ def main():
             store,
             lambda agent_id: GeminiProvider(cfg.gemini_api_key, cfg.gemini_model),
             tool_broker=broker,
+            process_runner=ParentToolProcessRunner(),
         )
         result = engine.run(task, evidence=evidence)
     except (ProviderError, GitHubError, ResearchError, OSError, ValueError) as exc:
