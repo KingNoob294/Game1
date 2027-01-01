@@ -4,7 +4,7 @@ NICK is a modular, human-supervised multi-agent development assistant for the **
 
 ## Implemented
 
-- Sequential specialist roles: Research → Architect → Developer → QA → Security → Core.
+- Eight registered specialist roles: CORE, RESEARCH, ARCHITECT, DEVELOPER, GAME_ANDROID, GAME_ART, QA, and SECURITY. Both team and legacy orchestration paths use the same registry.
 - Gemini API adapter configured through environment variables.
 - Read-only GitHub repository discovery with an explicit repository allowlist.
 - Persistent SQLite task history, project memory, decision ledger, source provenance, and test-run history.
