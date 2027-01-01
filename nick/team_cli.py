@@ -22,13 +22,23 @@ def _research_context(results):
     blocks = []
     for result in results:
         blocks.append(
-            f"\n--- RESEARCH QUERY [{result.language or 'unspecified'}]: {result.query} ---\n"
-            f"Grounded answer:\n{result.answer}\n"
-            "Sources (grounding or repository metadata only):\n"
-            + ("\n".join(f"- {s.title}: {s.uri}\n  {s.snippet}" for s in result.sources)
+            f"
+--- RESEARCH QUERY [{result.language or 'unspecified'}]: {result.query} ---
+"
+            f"Grounded answer:
+{result.answer}
+"
+            "Sources (grounding or repository metadata only):
+"
+            + ("
+".join(f"- {s.title}: {s.uri}
+  {s.snippet}" for s in result.sources)
                or "- No grounded sources were returned; do not treat this answer as verified.")
-            + "\nSearch queries:\n"
-            + ("\n".join(f"- {q}" for q in result.search_queries)
+            + "
+Search queries:
+"
+            + ("
+".join(f"- {q}" for q in result.search_queries)
                or "- No search query metadata was returned.")
         )
         if result.suggestions_html:
@@ -38,7 +48,8 @@ def _research_context(results):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(result.suggestions_html, encoding="utf-8")
             print(f"Google Search suggestions saved to: {target}", file=sys.stderr)
-    return "\n".join(blocks)
+    return "
+".join(blocks)
 
 
 def main():
@@ -70,7 +81,9 @@ def main():
         search = ResearchEngine(tuple(providers), max_sources=60)
         research_evidence = _research_context(search.search(task))
         repository_evidence = _source_context(documents)
-        evidence = "\n\n".join(
+        evidence = "
+
+".join(
             part for part in (research_evidence, repository_evidence) if part
         )
         base_broker = create_local_tool_broker(root)
@@ -78,7 +91,11 @@ def main():
         broker = PersistentAuditBroker(AgentScopedToolBroker(base_broker), store)
         engine = TeamEngine(
             store,
-            lambda agent_id: GeminiProvider(\n                cfg.gemini_api_key, cfg.gemini_model,\n                request_timeout_seconds=cfg.model_request_timeout_seconds,\n                generation_timeout_seconds=cfg.model_generation_timeout_seconds,\n            ),
+            lambda agent_id: GeminiProvider(
+                cfg.gemini_api_key, cfg.gemini_model,
+                request_timeout_seconds=cfg.model_request_timeout_seconds,
+                generation_timeout_seconds=cfg.model_generation_timeout_seconds,
+            ),
             tool_broker=broker,
             process_runner=ParentToolProcessRunner(),
         )
