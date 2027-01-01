@@ -1,1 +1,1 @@
-web: nick-web
+web: PYTHONPATH=/app nick-web
