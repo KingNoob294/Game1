@@ -49,6 +49,12 @@ def model_worker(payload, tools):
     return {"answer": tools.generate(payload["prompt"])}
 
 
+def repeated_model_worker(payload, tools):
+    tools.generate("one")
+    tools.generate("two")
+    return {"unexpected": True}
+
+
 def slow_worker(payload, tools):
     time.sleep(2)
     return {"done": True}
@@ -101,11 +107,6 @@ class ParentToolProcessRunnerTests(unittest.TestCase):
         self.assertEqual(broker.calls, [])
 
     def test_model_call_limit_is_enforced(self):
-        def repeated_model_worker(payload, tools):
-            tools.generate("one")
-            tools.generate("two")
-            return {"unexpected": True}
-
         runner = ParentToolProcessRunner(max_model_calls=1)
         with self.assertRaises(ProcessToolProtocolError):
             runner.run(
