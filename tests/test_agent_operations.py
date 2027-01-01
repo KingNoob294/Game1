@@ -4,6 +4,7 @@ from pathlib import Path
 
 from nick.agent_operations import AgentOperations
 from nick.agent_runtime import AgentRuntimeStore
+from nick.run_recovery import RunRecoveryError
 from nick.team_engine import TeamEngine
 
 
@@ -39,7 +40,7 @@ class AgentOperationsTests(unittest.TestCase):
 
     def test_recovery_batch_is_atomic(self):
         run_id = self._running()
-        with self.assertRaises(Exception):
+        with self.assertRaises(RunRecoveryError):
             self.ops.recover_interrupted([run_id, "not-a-real-run"])
         self.assertEqual(self.store.get_run(run_id)["status"], "running")
 
