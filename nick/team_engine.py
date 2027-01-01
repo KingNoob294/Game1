@@ -6,7 +6,9 @@ from typing import Callable
 
 from .agents import AGENT_ORDER, get_agent_profile
 from .agent_operations import AgentOperations
-from .agent_runtime import AgentRunner, AgentRuntimeStore
+from .agent_runtime import (
+    AgentRunner, AgentRuntimeStore, PersistentAuditBroker,
+)
 from .model_tools import execute_model_tool, tool_declarations_for_profile
 from .process_tool_bridge import ParentToolProcessRunner, ProcessToolClient
 
@@ -76,11 +78,13 @@ def _team_model_worker(payload: dict, client: ProcessToolClient) -> dict:
 
 
 class TeamEngine:
-    """Execute eight roles with parent-owned memory, provider, and tool broker.
+    """Execute eight roles with parent-owned model, memory, and audited tools.
 
     When process_runner is supplied, a trusted worker process coordinates each
     model request. Provider credentials, AgentExecutionContext, private memory,
-    and broker dispatch remain in the parent process.
+    and broker dispatch remain in the parent process. Tool lifecycle events
+    are persisted to the runtime SQLite database without storing arguments
+    or potentially sensitive tool results.
     """
 
     def __init__(
@@ -94,7 +98,10 @@ class TeamEngine:
         self.runner = AgentRunner(store)
         self.operations = AgentOperations(store.path)
         self.provider_factory = provider_factory
-        self.tool_broker = tool_broker
+        self.tool_broker = (
+            PersistentAuditBroker(tool_broker, store)
+            if tool_broker is not None else None
+        )
         self.process_runner = process_runner
 
     def _generate_in_parent(self, context, role: str, prompt: str) -> str:
