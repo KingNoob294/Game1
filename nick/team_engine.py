@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from .agents import AGENT_ORDER, get_agent_profile
+from .agent_operations import AgentOperations
 from .agent_runtime import AgentRunner, AgentRuntimeStore
 from .model_tools import execute_model_tool, tool_declarations_for_profile
 from .process_tool_bridge import ParentToolProcessRunner, ProcessToolClient
@@ -91,6 +92,7 @@ class TeamEngine:
     ):
         self.store = store
         self.runner = AgentRunner(store)
+        self.operations = AgentOperations(store.path)
         self.provider_factory = provider_factory
         self.tool_broker = tool_broker
         self.process_runner = process_runner
