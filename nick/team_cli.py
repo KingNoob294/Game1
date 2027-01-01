@@ -15,6 +15,7 @@ from .research import (
     GeminiGoogleSearchProvider, GitHubCodeSearchProvider,
     ResearchEngine, ResearchError,
 )
+from .research_tools import register_research_tools
 from .team_engine import TeamEngine
 
 
@@ -74,6 +75,8 @@ def main():
             part for part in (research_evidence, repository_evidence) if part
         )
         base_broker = create_local_tool_broker(root)
+        registered_research = register_research_tools(cfg, base_broker)
+        print("Registered host research tools:", ", ".join(registered_research), file=sys.stderr)
         store = AgentRuntimeStore(root / ".nick/agents.sqlite3")
         broker = PersistentAuditBroker(AgentScopedToolBroker(base_broker), store)
         engine = TeamEngine(
