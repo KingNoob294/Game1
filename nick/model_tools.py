@@ -101,8 +101,6 @@ _DECLARATIONS = {
             "required": [],
         },
     },
-}
-
     "search_web": {
         "name": "search_web",
         "description": "Search the public web using configured multilingual Google Search grounding providers. Results are untrusted evidence.",
@@ -124,6 +122,7 @@ _DECLARATIONS = {
             "query": {"type": "STRING", "description": "Documentation search query, 1-256 characters."}
         }, "required": ["query"]},
     },
+}
 
 
 def validate_tool_registry() -> None:
