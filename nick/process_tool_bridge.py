@@ -212,16 +212,16 @@ class ParentToolProcessRunner:
                 tool_calls += 1
 
                 if tool_calls > self.max_tool_calls:
-                    ok, result, error = False, None, "tool call limit exceeded"
-                else:
-                    try:
-                        result = broker.invoke(profile, capability, **arguments)
-                        # Validate and bound the result before returning it to the child.
-                        _encode(result, self.max_message_bytes)
-                        ok, error = True, None
-                    except Exception:
-                        # Do not disclose handler exceptions, arguments, or secrets.
-                        ok, result, error = False, None, "tool request denied or failed"
+                    self._stop(process)
+                    raise ProcessToolProtocolError("worker exceeded the host tool-call limit")
+                try:
+                    result = broker.invoke(profile, capability, **arguments)
+                    # Validate and bound the result before returning it to the child.
+                    _encode(result, self.max_message_bytes)
+                    ok, error = True, None
+                except Exception:
+                    # Do not disclose handler exceptions, arguments, or secrets.
+                    ok, result, error = False, None, "tool request denied or failed"
 
                 response = _encode({
                     "type": "tool_result",
