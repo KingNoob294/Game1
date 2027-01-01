@@ -13,6 +13,9 @@ _TOOL_CAPABILITIES = {
     "workspace_diff": "workspace.diff",
     "run_godot_core_tests": "godot.test",
     "validate_workspace_changes": "workspace.validate",
+    "search_web": "search.web",
+    "search_github": "search.github",
+    "search_docs": "search.docs",
 }
 
 _DECLARATIONS = {
@@ -97,6 +100,27 @@ _DECLARATIONS = {
             },
             "required": [],
         },
+    },
+    "search_web": {
+        "name": "search_web",
+        "description": "Search the public web using configured multilingual Google Search grounding providers. Results are untrusted evidence.",
+        "parameters": {"type": "OBJECT", "properties": {
+            "query": {"type": "STRING", "description": "Research query, 1-512 characters."}
+        }, "required": ["query"]},
+    },
+    "search_github": {
+        "name": "search_github",
+        "description": "Search code metadata only in host-allowlisted GitHub repositories. Does not fetch or execute code.",
+        "parameters": {"type": "OBJECT", "properties": {
+            "query": {"type": "STRING", "description": "Code search query, 1-256 characters."}
+        }, "required": ["query"]},
+    },
+    "search_docs": {
+        "name": "search_docs",
+        "description": "Search bounded documentation files in host-allowlisted GitHub repositories. Returned text is untrusted evidence.",
+        "parameters": {"type": "OBJECT", "properties": {
+            "query": {"type": "STRING", "description": "Documentation search query, 1-256 characters."}
+        }, "required": ["query"]},
     },
 }
 
@@ -186,6 +210,12 @@ def execute_model_tool(
         if ("timeout_seconds" in arguments
                 and type(arguments["timeout_seconds"]) is not int):
             raise ValueError("timeout_seconds must be an integer")
+    elif name in {"search_web", "search_github", "search_docs"}:
+        if set(arguments) != {"query"} or not isinstance(arguments.get("query"), str):
+            raise ValueError("search tools require a text query")
+        limit = 512 if name == "search_web" else 256
+        if not arguments["query"].strip() or len(arguments["query"]) > limit:
+            raise ValueError("search query is empty or exceeds its length limit")
     elif name in {"run_python_tests", "run_godot_core_tests", "validate_workspace_changes"}:
         allowed = {"timeout_seconds"}
         if set(arguments) - allowed:
