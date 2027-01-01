@@ -1,5 +1,6 @@
 import os
 import threading
+import time
 import unittest
 
 from nick.agent_runtime import CapabilityDenied
@@ -43,11 +44,13 @@ def denied_worker(payload, tools):
 
 def repeated_worker(payload, tools):
     tools.invoke("tests.run")
-    try:
-        tools.invoke("tests.run")
-    except ProcessToolCallRejected:
-        return {"second_rejected": True}
-    return {"second_rejected": False}
+    tools.invoke("tests.run")
+    return {"unexpected": True}
+
+
+def slow_worker(payload, tools):
+    time.sleep(2)
+    return {"done": True}
 
 
 def failing_worker(payload, tools):
@@ -76,8 +79,8 @@ class ParentToolProcessRunnerTests(unittest.TestCase):
     def test_host_limits_number_of_tool_calls(self):
         broker = ParentOnlyBroker()
         runner = ParentToolProcessRunner(max_tool_calls=1)
-        result = runner.run("QA", {}, repeated_worker, broker)
-        self.assertTrue(result["second_rejected"])
+        with self.assertRaises(ProcessToolProtocolError):
+            runner.run("QA", {}, repeated_worker, broker)
         self.assertEqual(len(broker.calls), 1)
 
     def test_unknown_agent_identity_is_rejected_before_worker_start(self):
@@ -91,6 +94,12 @@ class ParentToolProcessRunnerTests(unittest.TestCase):
             ParentToolProcessRunner(max_message_bytes=64).run(
                 "QA", {"large": "x" * 100}, authorized_worker, ParentOnlyBroker()
             )
+
+    def test_wall_clock_timeout_stops_worker(self):
+        with self.assertRaisesRegex(Exception, "wall-clock timeout"):
+            ParentToolProcessRunner(
+                max_timeout_seconds=1, terminate_grace_seconds=0.1
+            ).run("QA", {}, slow_worker, ParentOnlyBroker(), timeout_seconds=0.3)
 
     def test_worker_exception_details_are_not_returned(self):
         with self.assertRaisesRegex(Exception, "^worker execution failed$"):
